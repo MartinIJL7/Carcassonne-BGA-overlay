@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Carcassonne Tile Counter</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Tile Counter</h1>
+      <p>Carcassonne</p>
+    </header>
+    <section class="summary" aria-label="Tile totals" hidden>
+      <div>
+        <span>In deck</span><strong id="deck">—</strong>
+        <small>Includes tiles in hand</small>
+      </div>
+      <div><span>On table</span><strong id="on-table">—</strong></div>
+    </section>
+    <p id="status" role="status">Open a Carcassonne table or replay on Board Game Arena.</p>
+    <section id="breakdown" aria-label="Counts by tile type" hidden>
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Tile type</th>
+            <th scope="col"><button type="button" data-sort="in-deck">In deck</button></th>
+            <th scope="col"><button type="button" data-sort="on-table">On table</button></th>
+          </tr>
+        </thead>
+        <tbody id="tile-rows"></tbody>
+      </table>
+    </section>
+  </main>
+</body>
+</html>

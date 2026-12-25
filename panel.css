@@ -1,0 +1,59 @@
+:root {
+  color-scheme: light;
+  font: 14px/1.45 system-ui, sans-serif;
+  color: #23332a;
+  background: #f3f2e9;
+}
+
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { max-width: 46rem; margin-inline: auto; padding: 18px 14px 26px; }
+header { border-bottom: 1px solid #d6dacb; padding: 2px 0 14px; margin-bottom: 14px; }
+h1 { margin: 0; font: 700 31px/1.08 Georgia, serif; color: #203d32; }
+header p { color: #526457; margin: 5px 0 0; }
+
+.summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.summary > div {
+  display: grid;
+  gap: 2px;
+  align-content: start;
+  min-width: 0;
+  padding: 9px 10px 10px;
+  border: 1px solid #ccd9cb;
+  border-radius: 9px;
+  background: #e6eee0;
+}
+.summary span { color: #3b5547; font-weight: 650; }
+.summary strong { font: 700 28px/1.1 Georgia, serif; font-variant-numeric: lining-nums tabular-nums; }
+.summary small { color: #475b50; }
+#status { margin: 12px 0; color: #475b50; }
+
+table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+thead { color: #435c4b; font-size: 0.82rem; }
+th, td { padding: 7px 4px; border-bottom: 1px solid #d6dacb; text-align: center; }
+thead th:first-child { width: 57%; text-align: left; }
+thead button {
+  border: 0;
+  border-radius: 4px;
+  padding: 3px 1px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: inherit;
+  cursor: pointer;
+}
+thead button:hover, thead button:focus-visible { color: #1d392c; background: #e6eee0; }
+thead button::after { display: inline-block; margin-left: 3px; content: "↕" / ""; opacity: 0.55; }
+th[aria-sort="ascending"] button::after { content: "↑" / ""; opacity: 1; }
+th[aria-sort="descending"] button::after { content: "↓" / ""; opacity: 1; }
+tbody th { font-weight: 600; text-align: left; }
+td { font-variant-numeric: tabular-nums; font-weight: 650; }
+.tile-label { display: flex; align-items: center; gap: 7px; overflow-wrap: anywhere; }
+.tile-art { flex: 0 0 37px; width: 37px; height: 37px; border-radius: 5px; box-shadow: 0 1px 3px #253c3840; }
+.exhausted td:nth-child(2) { color: #687b70; }
+
+@media (min-width: 350px) {
+  main { padding-inline: 20px; }
+  .tile-art { flex-basis: 43px; width: 43px; height: 43px; }
+  th, td { padding-inline: 6px; }
+}
