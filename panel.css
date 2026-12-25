@@ -28,6 +28,16 @@ header p { color: #526457; margin: 5px 0 0; }
 .summary small { color: #475b50; }
 #status { margin: 12px 0; color: #475b50; }
 #board-legend { margin: 10px 0 5px; color: #475b50; font-size: 0.85rem; }
+#preview-legend {
+  display: inline-block;
+  margin: 4px 5px 0;
+  padding: 1px 5px;
+  border: 1px dashed #a0631d;
+  border-radius: 4px;
+  background: #faebcd;
+  color: #64400f;
+  font-weight: 650;
+}
 .fit-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block: 12px 4px; }
 .fit-header h2 { margin: 0; font-size: 1.05rem; }
 .fit-header button {

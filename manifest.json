@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Carcassonne Tile Counter",
   "description": "Count the tiles in standard Carcassonne games on Board Game Arena.",
-  "version": "0.3.3",
+  "version": "0.3.10",
   "minimum_chrome_version": "114",
   "permissions": ["sidePanel"],
   "action": {

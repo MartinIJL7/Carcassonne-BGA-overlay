@@ -126,7 +126,7 @@ function paintBgaBadges(grid, badges, inspect) {
     const percent = badge.max === 0 ? [] : badge.probability?.map(fitPercent) ?? [];
     const odds = [...new Set(percent)].join("–");
     const lines = [count, odds].filter(Boolean);
-    const signature = lines.join("\n");
+    const signature = [badge.preview ? "preview" : "live", ...lines].join("\n");
 
     let existing = bgaFitBadges.get(square);
     if (!existing || existing.element.parentNode !== bgaBadgeLayer) {
@@ -143,7 +143,6 @@ function paintBgaBadges(grid, badges, inspect) {
         padding: "3px 4px",
         borderRadius: "5px",
         color: "#fff",
-        background: "rgba(25, 45, 37, .88)",
         font: "600 14px/1.1 system-ui, sans-serif",
         textAlign: "center",
         whiteSpace: "nowrap",
@@ -157,6 +156,8 @@ function paintBgaBadges(grid, badges, inspect) {
     existing.element.style.left = `${originX + badge.x * stepX}px`;
     existing.element.style.top = `${originY + badge.y * stepY}px`;
     if (existing.signature !== signature) {
+      existing.element.style.background = badge.preview ? "#784609" : "rgba(25, 45, 37, .88)";
+      existing.element.style.outline = badge.preview ? "1.5px dashed #ffd183" : "none";
       existing.element.replaceChildren(...lines.map((text, index) => {
         const line = game.createElement("span");
         line.textContent = text;

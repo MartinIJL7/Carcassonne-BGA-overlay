@@ -296,6 +296,208 @@ test("an unknown turn keeps the count and omits the probability", () => {
   equal([badge.min, badge.max, badge.probability], [3, 3, null]);
 });
 
+function badgeAt(badges, x, y) {
+  return badges.find(badge => badge.x === x && badge.y === y);
+}
+
+test("a staged tile uses the held copy once across the whole board", () => {
+  const snapshot = stockFixture();
+  snapshot.board.next = "viewer";
+  const live = analyzed(snapshot);
+  snapshot.board.preview = { x: 0, y: -1, turns: 2, tile: { id: 37 } };
+  const staged = analyzed(snapshot);
+  equal(staged.filter(badge => badge.preview).map(({ x, y }) => [x, y]),
+    [[1, 0], [0, 1], [-1, 0], [0, -2], [1, -1], [-1, -1]]);
+  equal(badgeAt(staged, 0, -1), undefined);
+  const liveRoad = badgeAt(live, 1, 0);
+  const stagedRoad = badgeAt(staged, 1, 0);
+  equal([stagedRoad.min, stagedRoad.max, stagedRoad.probability],
+    [liveRoad.min - 1, liveRoad.max - 1, liveRoad.probability]);
+  equal(stagedRoad.matches.some(match => match.code === "D"), false);
+  const east = badgeAt(staged, 1, -1);
+  equal([east.min, east.max, east.probability, east.matches.some(match => match.code === "D")],
+    [6, 6, [1, 1], false]);
+  equal([countTiles(snapshot).onTable, countTiles(snapshot).inDeck], [1, 10]);
+});
+
+test("rotating and moving a preview update the fits, and cancelling restores the live board", () => {
+  const snapshot = stockFixture();
+  snapshot.discards = snapshot.discards.filter(tile => tile.id !== 69).concat({ id: 37 });
+  snapshot.board.players[1].tile = { id: 69 };
+  const live = analyzed(snapshot);
+  snapshot.board.preview = { x: 0, y: -1, turns: 1, tile: { id: 69 } };
+  const north = () => badgeAt(analyzed(snapshot), 0, -2);
+  equal(north().matches.some(match => match.code === "C"), true);
+  equal(north().matches.some(match => match.code === "B"), false);
+  snapshot.board.preview.turns = 2;
+  equal(north().matches.some(match => match.code === "C"), false);
+  equal(north().matches.some(match => match.code === "B"), true);
+  snapshot.board.preview.y = 1;
+  equal(badgeAt(analyzed(snapshot), 0, 2).preview, true);
+  equal(north(), undefined);
+  snapshot.board.preview = null;
+  equal(analyzed(snapshot), live);
+});
+
+test("a classic staged tile uses one copy of its terrain type, even if its representative ID is on the board", () => {
+  const snapshot = stockFixture();
+  snapshot.board.viewer = null;
+  snapshot.board.players[1].tile = null;
+  snapshot.board.preview = { x: 0, y: -1, turns: 2, tile: { typeId: 36 } };
+  const staged = badgeAt(analyzed(snapshot), 1, -1);
+  equal([staged.preview, staged.min, staged.max, staged.probability], [true, 6, 6, null]);
+  equal(staged.matches.some(match => match.code === "D"), false);
+});
+
+test("the confirm button and staged tile identify a preview on a zoomed board", () => {
+  fixture.innerHTML = `
+    <div class="bgagame-carcassonne">
+      <div id="map_container" style="position:relative;width:400px;height:370px;transform:scale(.75)">
+        <div id="tile_36" class="bdtile" style="position:absolute;left:160px;top:160px;width:89px;height:89px">
+          <div class="tile_art second_edition"></div><div id="place_0x0"></div>
+        </div>
+        <div style="position:absolute;inset:0">
+          <div id="tile_current" class="bdtile" style="position:absolute;left:160px;top:71px;width:89px;height:89px">
+            <div class="tile_art second_edition" style="background-position:26.6667% 22.2222%;transform:rotate(180deg)"></div>
+            <div id="tile_border_current" class="tile_border"></div>
+          </div>
+        </div>
+      </div>
+      <button type="button" id="action_confirm" class="action-button bgabutton bgabutton_blue" style="display:none">Confirm Tile Placement</button>
+      <div id="remainingblock">69 tiles remaining</div>
+      <div id="player_board_10"><div id="hand-count-10" class="tile-back-icon">1</div></div>
+      <div id="player_board_20">
+        <div id="hand-count-20" class="tile-back-icon">0</div>
+        <div id="handtile0" class="handtile second_edition" style="display:none"></div>
+      </div>
+    </div>`;
+  equal(readBgaSnapshot().board.preview, null);
+  const confirm = fixture.querySelector("#action_confirm");
+  confirm.style.display = "inline-block";
+  const staged = readBgaSnapshot();
+  equal(staged.placed, [36]);
+  equal(staged.board.preview, { x: 0, y: -1, turns: 2, tile: { id: 37 }, artwork: { id: 37 }, awaitingConfirm: true });
+  equal([staged.board.viewer, staged.board.next, staged.board.players[1].count], ["20", "20", 1]);
+  fixture.querySelector("#handtile0").remove();
+  equal(readBgaSnapshot().board.viewer, "20");
+  const current = fixture.querySelector("#tile_current");
+  current.style.top = "150px";
+  equal(readBgaSnapshot().board.preview, null);
+  current.style.top = "71px";
+  current.id = "tile_37";
+  current.insertAdjacentHTML("beforeend", '<div id="place_0x-1"></div>');
+  const committed = readBgaSnapshot();
+  equal(committed.placed, [36, 37]);
+  equal(committed.board.preview, null);
+  equal(analyzed(committed).some(badge => badge.preview), false);
+});
+
+test("an already visible trial on the opponent's turn previews your tile and keeps the opponent next", () => {
+  fixture.innerHTML = `
+    <div class="bgagame-carcassonne">
+      <div id="map_container" style="position:relative;width:400px;height:370px">
+        <div id="tile_36" class="bdtile" style="position:absolute;left:160px;top:160px;width:89px;height:89px">
+          <div class="tile_art second_edition"></div><div id="place_0x0"></div>
+        </div>
+        <div id="place_0x-1" class="place"></div>
+        <div id="place_1x0" class="place"></div>
+        <div id="tile_current" class="bdtile" style="position:absolute;left:160px;top:71px;width:89px;height:89px">
+          <div class="tile_art second_edition" style="background-position:26.6667% 22.2222%;transform:rotate(180deg)"></div>
+        </div>
+      </div>
+      <div id="remainingblock">7 tiles remaining</div>
+      <div id="pagemaintitletext">Opponent must place a tile</div>
+      <div id="title_tile" class="tile_art second_edition" style="background-position:46.6667% 22.2222%"></div>
+      <div id="player_board_10"><div id="player_name_10">Opponent</div><div id="hand-count-10">1</div></div>
+      <div id="player_board_20">
+        <div id="hand-count-20">1</div>
+        <div id="handtile0" class="handtile second_edition" style="background-position:26.6667% 22.2222%"></div>
+      </div>
+    </div>`;
+  const trial = readBgaSnapshot();
+  equal(trial.board.preview, { x: 0, y: -1, turns: 2, tile: { id: 37 }, artwork: { id: 37 }, awaitingConfirm: false });
+  const { viewer, next, pile, players } = trial.board;
+  equal([viewer, next, players.map(player => player.tile?.id)], ["20", "10", [40, 37]]);
+  equal(futureDraws(pile, players.map(player => player.id), next, viewer), 3);
+  equal(analyzed(trial).filter(badge => badge.preview).length, 6);
+
+  const current = fixture.querySelector("#tile_current");
+  current.style.display = "none";
+  equal(readBgaSnapshot().board.preview, null);
+  current.style.display = "block";
+  current.style.left = "249px";
+  current.style.top = "160px";
+  current.querySelector(".tile_art").style.transform = "rotate(0deg)";
+  const moved = readBgaSnapshot().board.preview;
+  equal([moved.x, moved.y, moved.turns], [1, 0, 0]);
+});
+
+test("a trial at BGA's rendered position ignores its duplicated starter marker", () => {
+  fixture.innerHTML = `
+    <div class="bgagame-carcassonne" style="position:relative">
+      <div id="map_container" style="position:relative;width:900px;height:680px;transform:scale(.545);transform-origin:top left">
+        <div id="tile_36" class="bdtile" style="position:absolute;left:0;top:0;width:89px;height:89px">
+          <div class="tile_art second_edition"></div><div id="place_0x0"></div>
+        </div>
+        <div id="tile_62" class="bdtile" style="position:absolute;left:534px;top:178px;width:89px;height:89px">
+          <div class="tile_art second_edition"></div><div id="place_6x2"></div>
+        </div>
+      </div>
+      <div id="current_tile_container" style="position:absolute;left:0;top:0;transform:scale(.545);transform-origin:top left">
+        <div id="tile_current" class="bdtile" style="position:absolute;left:534px;top:267px;width:89px;height:89px">
+          <div id="tile_art_current" class="tile_art second_edition" style="background-position:100% 33.3333%"></div>
+          <div id="tile_border_current" class="tile_border" style="position:absolute;inset:0"></div>
+          <div id="place_0x0"></div>
+        </div>
+      </div>
+      <div id="remainingblock">68 tiles remaining</div>
+      <div id="pagemaintitletext">Opponent must place a tile</div>
+      <div id="player_board_10"><div id="player_name_10">Opponent</div><div id="hand-count-10">1</div></div>
+      <div id="player_board_20">
+        <div id="hand-count-20">1</div>
+        <div id="handtile0" class="handtile second_edition" style="background-position:100% 33.3333%"></div>
+      </div>
+    </div>`;
+  const snapshot = readBgaSnapshot();
+  equal([snapshot.board.preview.x, snapshot.board.preview.y], [6, 3]);
+  const badges = analyzed(snapshot);
+  equal(badges.filter(badge => badge.preview).length, 10);
+  equal(badges.some(badge => badge.x === 6 && badge.y === 3), false);
+  equal(badgeAt(badges, 6, 4).preview, true);
+});
+
+test("a visible trial in another map layer can use a sprite that represents a used copy", () => {
+  fixture.innerHTML = `
+    <div class="bgagame-carcassonne" style="position:relative">
+      <div id="map_container" style="position:relative;width:400px;height:370px;transform:scale(.75);transform-origin:top left">
+        <div id="tile_36" class="bdtile" style="position:absolute;left:160px;top:160px;width:89px;height:89px">
+          <div class="tile_art second_edition"></div><div id="place_0x0"></div>
+        </div>
+      </div>
+      <div style="position:absolute;inset:0;transform:scale(.75);transform-origin:top left">
+        <div id="waiting-preview" style="position:absolute;left:160px;top:71px;width:89px;height:89px">
+          <div id="tile_art_current" class="tile_art second_edition" style="background-position:20% 22.2222%;transform:rotate(180deg)"></div>
+          <div id="tile_border_current" class="tile_border" style="position:absolute;inset:0"></div>
+        </div>
+      </div>
+      <div id="remainingblock">69 tiles remaining</div>
+      <div id="pagemaintitletext">Opponent must place a tile</div>
+      <div id="player_board_10"><div id="player_name_10">Opponent</div><div id="hand-count-10">1</div></div>
+      <div id="player_board_20">
+        <div id="hand-count-20">1</div>
+        <div id="handtile0" class="handtile second_edition" style="background-position:20% 22.2222%"></div>
+      </div>
+    </div>`;
+  const snapshot = readBgaSnapshot();
+  equal(snapshot.board.preview, { x: 0, y: -1, turns: 2, tile: { typeId: 36 }, artwork: { id: 36 }, awaitingConfirm: false });
+  equal(analyzed(snapshot).filter(badge => badge.preview).length, 6);
+
+  fixture.querySelector("#tile_art_current").style.backgroundPosition = "33.3333% 0%";
+  const conflicting = readBgaSnapshot();
+  equal(conflicting.board.preview.artwork, { id: 6 });
+  equal(analyzed(conflicting).some(badge => badge.preview), false);
+});
+
 test("board badges stay visible over hidden and missing squares and keep native highlights clickable", () => {
   fixture.innerHTML = `
     <div id="map_container" style="position:relative;width:400px;height:400px;transform-origin:top left">
@@ -306,7 +508,7 @@ test("board badges stay visible over hidden and missing squares and keep native 
   const snapshot = stockFixture();
   const grid = readBgaGrid(document, snapshot.board.placed);
   const badges = analyzed(snapshot);
-  badges[1] = { x: 1, y: 0, min: 0, max: 0, probability: [0, 0] };
+  badges[1] = { x: 1, y: 0, min: 0, max: 0, probability: [0, 0], preview: true };
   paintBgaBadges(grid, badges);
   paintBgaBadges(grid, badges);
   const layer = fixture.querySelector("[data-carcassonne-fit-layer]");
@@ -314,6 +516,7 @@ test("board badges stay visible over hidden and missing squares and keep native 
   const square = document.getElementById("place_0x-1");
   equal([layer.childElementCount, square.childElementCount, label.textContent], [4, 0, "379%"]);
   equal([layer.children[1].textContent, getComputedStyle(layer.children[1]).visibility], ["0", "visible"]);
+  equal(layer.children[1].style.outlineStyle, "dashed");
   equal(getComputedStyle(label).pointerEvents, "none");
   const initialBox = label.getBoundingClientRect();
   const hit = document.elementFromPoint(initialBox.x + initialBox.width / 2, initialBox.y + initialBox.height / 2);

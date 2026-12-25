@@ -52,7 +52,7 @@ function getInventory(snapshot, count) {
       break;
     }
     if (tile.id != null) seenIds.add(tile.id);
-    revealed.push(type);
+    revealed.push({ playerId: player.id, id: tile.id, type });
     available.set(type.code, available.get(type.code) - 1);
   }
 
@@ -62,7 +62,8 @@ function getInventory(snapshot, count) {
     for (const row of count.rows) available.set(row.tile.code, row.available);
   }
 
-  const knownHandTotal = handConsistent && players.length >= 2 && players.length <= 5 &&
+  const knownHandTotal = handConsistent && (!snapshot.board.preview || viewer != null) &&
+    players.length >= 2 && players.length <= 5 &&
     players.every(player => player.count === 0 || player.count === 1);
   const hasPile = Number.isInteger(pile) && pile >= 0;
   const totalWithHands = knownHandTotal && hasPile
@@ -81,6 +82,69 @@ function getInventory(snapshot, count) {
   return { available, revealed, total, unknownDiscards, draws };
 }
 
+function requiredEdges(square, occupied) {
+  const required = [];
+  for (const [side, [dx, dy]] of directions.entries()) {
+    const neighbor = occupied.get(`${square.x + dx},${square.y + dy}`);
+    if (!neighbor) continue;
+    const tile = tileById.get(neighbor.id);
+    if (!tile || !Number.isInteger(neighbor.turns)) return null;
+    required[side] = edgesFor(tile, neighbor.turns)[(side + 2) % 4];
+  }
+  return required.some(Boolean) ? required : null;
+}
+
+function projectPlacement(snapshot, occupied, inventory) {
+  const { preview, viewer } = snapshot.board;
+  if (!preview) return null;
+  const { tile, artwork, x, y, turns } = preview;
+  const id = tile.id ?? tile.typeId;
+  const type = tileById.get(id);
+  const artworkId = artwork?.id ?? artwork?.typeId;
+  const key = `${x},${y}`;
+  if (!type || occupied.has(key) || !Number.isInteger(turns) || turns < 0 || turns > 3) {
+    return null;
+  }
+  if (artworkId != null && tileById.get(artworkId) !== type) return null;
+  if (tile.id != null &&
+      (snapshot.placed.includes(tile.id) || snapshot.discards.some(discard => discard.id === tile.id))) {
+    return null;
+  }
+
+  const required = requiredEdges(preview, occupied);
+  const edges = edgesFor(type, turns);
+  if (!required || edges.some((edge, side) => required[side] != null && edge !== required[side])) {
+    return null;
+  }
+
+  const known = inventory.revealed.find(hand => hand.playerId === viewer || (tile.id != null && hand.id === tile.id));
+  if (known && (known.playerId !== viewer || known.type !== type ||
+      (known.id != null && tile.id != null && known.id !== tile.id))) {
+    return null;
+  }
+  if (!known && (!(inventory.available.get(type.code) > 0) || inventory.total < 1)) {
+    return null;
+  }
+
+  const board = new Map(occupied).set(key, { x, y, id, turns });
+  if (known) {
+    // The staged tile was already outside the random pool in your hand.
+    return { board, inventory: { ...inventory, revealed: inventory.revealed.filter(hand => hand !== known) } };
+  }
+
+  const available = new Map(inventory.available);
+  available.set(type.code, available.get(type.code) - 1);
+  return { board, inventory: { ...inventory, available, total: inventory.total - 1, draws: null } };
+}
+
+function revealedCounts(inventory) {
+  const counts = new Map();
+  for (const { type } of inventory.revealed) {
+    counts.set(type.code, (counts.get(type.code) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export function analyzePlacement(snapshot, count) {
   if (!snapshot.board || !count) return [];
   const { placed } = snapshot.board;
@@ -88,31 +152,26 @@ export function analyzePlacement(snapshot, count) {
   const occupied = new Map(placed.map(tile => [`${tile.x},${tile.y}`, tile]));
   if (occupied.size !== placed.length) return [];
 
+  const liveInventory = getInventory(snapshot, count);
+  const projection = projectPlacement(snapshot, occupied, liveInventory);
+  const frontierBoard = projection?.board ?? occupied;
+  const inventory = projection?.inventory ?? liveInventory;
+  const preview = projection != null;
   const squares = new Map();
-  for (const tile of placed) {
+  for (const tile of frontierBoard.values()) {
     for (const [dx, dy] of directions) {
       const x = tile.x + dx;
       const y = tile.y + dy;
       const key = `${x},${y}`;
-      if (!occupied.has(key)) squares.set(key, { x, y });
+      if (!frontierBoard.has(key)) squares.set(key, { x, y });
     }
   }
 
-  const inventory = getInventory(snapshot, count);
-  const revealedByType = new Map();
-  for (const tile of inventory.revealed) {
-    revealedByType.set(tile.code, (revealedByType.get(tile.code) ?? 0) + 1);
-  }
+  const revealedByType = revealedCounts(inventory);
 
   return [...squares.values()].flatMap(square => {
-    const required = [];
-    for (const [side, [dx, dy]] of directions.entries()) {
-      const neighbor = occupied.get(`${square.x + dx},${square.y + dy}`);
-      if (!neighbor) continue;
-      const tile = tileById.get(neighbor.id);
-      if (!tile || !Number.isInteger(neighbor.turns)) return [];
-      required[side] = edgesFor(tile, neighbor.turns)[(side + 2) % 4];
-    }
+    const required = requiredEdges(square, frontierBoard);
+    if (!required) return [];
     const matches = [];
     let fitsInPool = 0;
     let knownFits = 0;
@@ -140,6 +199,7 @@ export function analyzePlacement(snapshot, count) {
       min: min + knownFits,
       max: max + knownFits,
       probability,
+      preview,
       matches
     }];
   });

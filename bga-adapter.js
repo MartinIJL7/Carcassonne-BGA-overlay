@@ -28,7 +28,7 @@ function readBgaGrid(game, placed) {
   const stepX = measuredX > 0 ? measuredX : measuredY > 0 ? measuredY : 89;
   const stepY = measuredY > 0 ? measuredY : stepX;
   return {
-    parent, stepX, stepY,
+    parent, stepX, stepY, anchor: anchors[0],
     originX: tile.offsetLeft + tile.offsetWidth / 2 - x * stepX,
     originY: tile.offsetTop + tile.offsetHeight / 2 - y * stepY
   };
@@ -36,6 +36,7 @@ function readBgaGrid(game, placed) {
 
 const readBgaSnapshot = (() => {
   const gameSelector = ".bgagame-carcassonne";
+  const seatedViewers = new WeakMap();
   const discardPattern = /cannot play and discards|kann das Plättchen nicht anlegen und wirft es ab|ne peut pas jouer et défausse/i;
   const firstEditionGrid = [
     [1, 2, 4, 7, 9, 12, 14, 15, 17, 19, 22, 22, 27, 30, 33, 36, 40, 40, 48, 48, 48, 57, 57],
@@ -101,6 +102,57 @@ const readBgaSnapshot = (() => {
     }
   }
 
+  function gridCoordinates(grid, clientX, clientY) {
+    if (!grid) return null;
+    const { anchor, stepX, stepY } = grid;
+    const reference = anchor.tile.getBoundingClientRect();
+    if (!reference.width || !reference.height) return null;
+    const x = anchor.x + (clientX - reference.x - reference.width / 2) /
+      (stepX * reference.width / anchor.tile.offsetWidth);
+    const y = anchor.y + (clientY - reference.y - reference.height / 2) /
+      (stepY * reference.height / anchor.tile.offsetHeight);
+    const gridX = Math.round(x);
+    const gridY = Math.round(y);
+    return Math.abs(x - gridX) <= 0.2 && Math.abs(y - gridY) <= 0.2 ? { x: gridX, y: gridY } : null;
+  }
+
+  function previewCoordinates(game, tile, art, border, placed) {
+    // The movable template can contain a cloned place_0x0 marker and sit in a
+    // separate map layer. Align its rendered center to the zoomed board grid.
+    const grid = readBgaGrid(game, placed);
+    for (const element of [tile, art, border]) {
+      if (!element) continue;
+      const box = element.getBoundingClientRect();
+      if (!box.width || !box.height) continue;
+      const position = gridCoordinates(grid, box.x + box.width / 2, box.y + box.height / 2);
+      if (position) return position;
+    }
+    return null;
+  }
+
+  function readPreview(game, placed, removedIds) {
+    const confirm = game.getElementById("action_confirm");
+    const awaitingConfirm = isVisible(confirm) && /^confirm\s+tile\s+placement\b/i.test(confirm.textContent.trim());
+    const border = game.getElementById("tile_border_current");
+    const current = game.getElementById("tile_current");
+    const element = border?.closest("#tile_current, .bdtile") ?? current ??
+      border?.parentElement;
+    if (!isVisible(element) || /^tile_\d+$/.test(element.id)) return null;
+    const art = element.querySelector("#tile_art_current, .tile_art") ?? game.getElementById("tile_art_current");
+    const artwork = visibleSprite(art);
+    const hand = game.getElementById("handtile0");
+    const held = visibleSprite(hand);
+    const face = awaitingConfirm ? artwork ?? held ?? visibleSprite(game.getElementById("title_tile")) : held;
+    const id = face?.id ?? face?.typeId;
+    const turns = rotation(art ?? element);
+    if (!id || id > 72 || turns == null) return null;
+    const point = previewCoordinates(game, element, art, border, placed);
+    if (!point || placed.some(tile => tile.x === point.x && tile.y === point.y)) return null;
+    // A sprite may represent the same terrain as an already used copy.
+    const tile = face.id != null && removedIds.includes(face.id) ? { typeId: id } : face;
+    return { ...point, turns, tile, artwork, awaitingConfirm };
+  }
+
   function handOwner(game, hand, players) {
     if (!hand) return null;
     const owner = players.find(({ id }) =>
@@ -122,7 +174,7 @@ const readBgaSnapshot = (() => {
     return panels.length === 1 ? panels[0].id : null;
   }
 
-  function readHands(game, placed) {
+  function readHands(game, placed, preview, tableId) {
     const players = [...game.querySelectorAll('[id^="hand-count-"]')].flatMap(badge => {
       const match = /^hand-count-(\d+)$/.exec(badge.id);
       if (!match || !isVisible(badge)) return [];
@@ -130,13 +182,18 @@ const readBgaSnapshot = (() => {
       return [{ id: match[1], count: /^\d+$/.test(count) ? Number(count) : null, tile: null }];
     });
     const hand = game.getElementById("handtile0");
-    const ownTile = visibleSprite(hand);
-    const viewer = ownTile ? handOwner(game, hand, players) : null;
+    const ownTile = preview?.tile ?? visibleSprite(hand);
+    const observedViewer = ownTile ? handOwner(game, hand, players) : null;
+    if (observedViewer != null) seatedViewers.set(game, { tableId, id: observedViewer });
+    const previous = seatedViewers.get(game);
+    // The preview may replace the hand element. Keep using the seat verified on this table.
+    const viewer = observedViewer ?? (preview && previous?.tableId === tableId &&
+      players.some(player => player.id === previous.id) ? previous.id : null);
     const title = game.getElementById("pagemaintitletext");
     const titleText = title?.textContent.trim().replace(/\s+/g, " ") ?? "";
     const placing = /\b(?:must|have to|need to) place a tile\b/i.test(titleText);
     let active = null;
-    if (placing && /^you\b/i.test(titleText)) {
+    if (preview?.awaitingConfirm || (placing && /^you\b/i.test(titleText))) {
       active = viewer;
     } else if (placing) {
       const activeName = players.find(({ id }) => {
@@ -151,6 +208,8 @@ const readBgaSnapshot = (() => {
       const own = player.id === viewer ? ownTile : null;
       const shown = player.id === active ? visibleSprite(game.getElementById("title_tile")) : null;
       const tile = own ?? shown;
+      // Staging can take the image out of the hand without using the tile or drawing a replacement.
+      if (preview && own && player.count === 0) player.count = 1;
       if (player.count === 1 && tile && (tile.id == null || !placed.includes(tile.id))) player.tile = tile;
     }
     return { players, viewer, next: active };
@@ -185,13 +244,14 @@ const readBgaSnapshot = (() => {
       if (!point) return [];
       return [{ ...point, id: placed[index], turns: rotation(element.querySelector(":scope > .tile_art")) }];
     });
-    const hands = readHands(game, placed);
-    if (hands.players.some(player => player.count > 1)) return { state: "unsupported" };
     const tableId = new URL(game.URL).searchParams.get("table") ??
       new URL(page.URL).searchParams.get("table");
+    const preview = readPreview(game, positioned, revealedIds);
+    const hands = readHands(game, placed, preview, tableId);
+    if (hands.players.some(player => player.count > 1)) return { state: "unsupported" };
     return {
       state: "ready", tableId, placed, discards,
-      board: { placed: positioned, pile, ...hands }
+      board: { placed: positioned, pile, preview, ...hands }
     };
   }
 

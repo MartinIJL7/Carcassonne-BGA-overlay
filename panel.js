@@ -9,6 +9,7 @@ const breakdown = document.getElementById("breakdown");
 const rows = document.getElementById("tile-rows");
 const status = document.getElementById("status");
 const boardLegend = document.getElementById("board-legend");
+const previewLegend = document.getElementById("preview-legend");
 const fitDetails = document.getElementById("fit-details");
 const fitHeading = document.getElementById("fit-heading");
 const fitEmpty = document.getElementById("fit-empty");
@@ -139,11 +140,11 @@ function showMatchingTiles() {
     showAllTiles();
     return;
   }
-  const { x, y, matches } = square;
-  const signature = JSON.stringify([x, y, matches]);
+  const { x, y, preview, matches } = square;
+  const signature = JSON.stringify([x, y, preview, matches]);
   if (signature === shownMatches) return;
   shownMatches = signature;
-  fitHeading.textContent = `Fits at (${x}, ${y})`;
+  fitHeading.textContent = `${preview ? "Preview fits" : "Fits"} at (${x}, ${y})`;
   fitEmpty.hidden = matches.length > 0;
   const entries = matches.map(match => ({ ...match, tile: tilesByCode.get(match.code) }));
   entries.sort((a, b) => a.tile.name.localeCompare(b.tile.name, "en"));
@@ -183,6 +184,7 @@ function stopBadges() {
   fitsBySquare.clear();
   showAllTiles();
   boardLegend.hidden = true;
+  previewLegend.hidden = true;
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -210,7 +212,7 @@ async function update() {
         if (tableChanged) showAllTiles();
         const squares = analyzePlacement(snapshot, countTiles(snapshot));
         fitsBySquare = new Map(squares.map(square => [`${square.x},${square.y}`, square]));
-        badges = squares.map(({ x, y, min, max, probability }) => ({ x, y, min, max, probability }));
+        badges = squares.map(({ x, y, min, max, probability, preview }) => ({ x, y, min, max, probability, preview }));
         badgeTab = tab.id;
         badgeRevision = snapshot.revision;
         badgeTableId = snapshot.tableId;
@@ -222,6 +224,7 @@ async function update() {
         badges
       }).catch(() => false);
       boardLegend.hidden = document.hidden || !shown || !badges.length;
+      previewLegend.hidden = boardLegend.hidden || !badges.some(badge => badge.preview);
     } else {
       render({ state });
     }
