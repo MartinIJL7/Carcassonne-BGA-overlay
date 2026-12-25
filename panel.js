@@ -39,9 +39,21 @@ function updateTileRow({ tile, minInDeck, maxInDeck, onTable }) {
     type.scope = "row";
     const label = document.createElement("span");
     label.className = "tile-label";
+    const image = tileImage(tile);
+    const rotate = document.createElement("button");
+    rotate.type = "button";
+    rotate.className = "tile-rotate";
+    rotate.title = "Rotate 90° clockwise";
+    rotate.setAttribute("aria-label", `Rotate ${tile.name} 90 degrees clockwise`);
+    rotate.append(image);
+    let turns = 0;
+    rotate.addEventListener("click", () => {
+      turns = (turns + 1) % 4;
+      image.style.transform = `rotate(${turns * 90}deg)`;
+    });
     const text = document.createElement("span");
     text.textContent = tile.name;
-    label.append(tileImage(tile), text);
+    label.append(rotate, text);
     type.append(label);
     row.append(type);
     rowControls.set(tile.code, { row, inDeck: row.insertCell(), onTable: row.insertCell() });
