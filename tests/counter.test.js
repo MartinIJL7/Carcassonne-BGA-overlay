@@ -244,6 +244,11 @@ test("two fits among eight unknown tiles over four draws is about 79%", () => {
 test("a fitting pre-dealt tile counts once and is outside the pool of future draws", () => {
   const [badge] = analyzed(stockFixture());
   equal([badge.min, badge.max, badge.probability.map(p => Math.round(p * 100))], [3, 3, [79, 79]]);
+  equal(badge.matches, [
+    { code: "C", min: 1, max: 1, turns: 0 },
+    { code: "D", min: 1, max: 1, turns: 2 },
+    { code: "E", min: 1, max: 1, turns: 2 }
+  ]);
 });
 
 test("a hidden opponent hand adds to the unknown pool but adds no future draw", () => {
@@ -258,6 +263,7 @@ test("an unidentified discard produces joint fit and probability bounds", () => 
   snapshot.discards[snapshot.discards.findIndex(tile => tile.id === 23)] = {};
   const [badge] = analyzed(snapshot);
   equal([badge.min, badge.max, badge.probability.map(p => Math.round(p * 100))], [3, 4, [79, 93]]);
+  equal(badge.matches.map(({ code, min, max }) => [code, min, max]), [["C", 0, 1], ["D", 1, 1], ["E", 1, 2]]);
 });
 
 test("zero future draws give zero odds even when a held copy fits", () => {
@@ -280,6 +286,7 @@ test("a newly placed adjacent tile reduces the fits and can end a draw opportuni
   snapshot.board.pile--;
   const blocked = analyzed(snapshot).find(badge => badge.x === 0 && badge.y === -1);
   equal([blocked.min, blocked.max], [0, 0]);
+  equal(blocked.matches, []);
 });
 
 test("an unknown turn keeps the count and omits the probability", () => {
@@ -319,6 +326,45 @@ test("board badges stay visible over hidden and missing squares and keep native 
   equal(Math.round(tileBox.y + tileBox.height / 2 - badgeBox.y - badgeBox.height / 2), 0);
   clearBgaBadges();
   equal(fixture.querySelector("[data-carcassonne-fit-layer]"), null);
+});
+
+test("Shift-clicking the count inspects the square without dispatching BGA's placement click", () => {
+  fixture.innerHTML = `
+    <div id="map_container" style="position:relative;width:400px;height:370px">
+      <div id="tile_36" class="bdtile" style="position:absolute;left:160px;top:160px;width:89px;height:89px"></div>
+      <div id="place_0x-1" class="place" style="position:absolute;left:160px;top:71px;width:89px;height:89px"></div>
+    </div>`;
+  const snapshot = stockFixture();
+  const inspected = [];
+  paintBgaBadges(readBgaGrid(document, snapshot.board.placed), analyzed(snapshot), ({ x, y }) => {
+    inspected.push([x, y]);
+  });
+  const square = document.getElementById("place_0x-1");
+  let nativePresses = 0;
+  let nativeClicks = 0;
+  square.addEventListener("pointerdown", () => nativePresses++);
+  square.addEventListener("click", () => nativeClicks++);
+  const number = fixture.querySelector("[data-carcassonne-fit]").firstElementChild;
+  const box = number.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  const pointer = (kind, clientX, shiftKey = false) => square.dispatchEvent(new PointerEvent(kind, {
+    bubbles: true, cancelable: true, pointerId: 1, button: 0, buttons: kind === "pointerdown" ? 1 : 0,
+    clientX, clientY: y, shiftKey, detail: kind === "click" ? 1 : 0
+  }));
+  const clickAt = (clientX, shiftKey) => {
+    pointer("pointerdown", clientX, shiftKey);
+    pointer("pointerup", clientX);
+    pointer("click", clientX);
+  };
+  clickAt(x, false);
+  clickAt(x, true);
+  clickAt(square.getBoundingClientRect().left + 1, true);
+  equal([nativePresses, nativeClicks, inspected], [2, 2, [[0, -1]]]);
+
+  clearBgaBadges();
+  clickAt(x, true);
+  equal([nativePresses, nativeClicks, inspected], [3, 3, [[0, -1]]]);
 });
 
 fixture.replaceChildren();

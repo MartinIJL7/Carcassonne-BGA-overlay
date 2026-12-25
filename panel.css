@@ -28,6 +28,30 @@ header p { color: #526457; margin: 5px 0 0; }
 .summary small { color: #475b50; }
 #status { margin: 12px 0; color: #475b50; }
 #board-legend { margin: 10px 0 5px; color: #475b50; font-size: 0.85rem; }
+.fit-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block: 12px 4px; }
+.fit-header h2 { margin: 0; font-size: 1.05rem; }
+.fit-header button {
+  border: 1px solid #ccd9cb;
+  border-radius: 5px;
+  padding: 3px 8px;
+  background: #e6eee0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.fit-header button:hover { background: #dce8d7; }
+#fit-list { margin: 0; padding: 0; list-style: none; }
+.fit-tile {
+  display: grid;
+  grid-template-columns: 43px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid #d6dacb;
+}
+.fit-tile .tile-art { width: 43px; height: 43px; border-radius: 5px; }
+.fit-copies { font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 thead { color: #435c4b; font-size: 0.82rem; }

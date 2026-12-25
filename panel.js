@@ -1,4 +1,5 @@
 import { countTiles } from "./counter.js";
+import { tiles } from "./catalog.js";
 import { tileImage } from "./diagrams.js";
 import { analyzePlacement } from "./placement.js";
 import { sortTileRows } from "./sorting.js";
@@ -8,17 +9,26 @@ const breakdown = document.getElementById("breakdown");
 const rows = document.getElementById("tile-rows");
 const status = document.getElementById("status");
 const boardLegend = document.getElementById("board-legend");
+const fitDetails = document.getElementById("fit-details");
+const fitHeading = document.getElementById("fit-heading");
+const fitEmpty = document.getElementById("fit-empty");
+const fitList = document.getElementById("fit-list");
 const deckTotal = document.getElementById("deck");
 const tableTotal = document.getElementById("on-table");
 const sortButtons = [...document.querySelectorAll("[data-sort]")];
 const rowControls = new Map();
+const tilesByCode = new Map(tiles.map(tile => [tile.code, tile]));
 let previousResult = "";
 let tileRows = [];
 let sortColumn = null;
 let ascending = false;
 let badgeTab = null;
 let badgeRevision = null;
+let badgeTableId = null;
 let badges = [];
+let fitsBySquare = new Map();
+let selectedSquare = null;
+let shownMatches = "";
 
 const messages = {
   "other-game": "Open a Carcassonne table or replay on Board Game Arena.",
@@ -92,7 +102,8 @@ function render(snapshot) {
   previousResult = currentResult;
 
   const count = snapshot.state === "ready" ? countTiles(snapshot) : null;
-  summary.hidden = breakdown.hidden = !count;
+  summary.hidden = !count;
+  breakdown.hidden = !count || selectedSquare != null;
   if (!count) {
     status.hidden = false;
     status.textContent = messages[snapshot.state === "ready" ? "inconsistent" : snapshot.state];
@@ -110,12 +121,67 @@ function render(snapshot) {
   paintRows();
 }
 
+function showAllTiles() {
+  selectedSquare = null;
+  shownMatches = "";
+  fitDetails.hidden = true;
+  breakdown.hidden = summary.hidden;
+}
+
+document.getElementById("all-tiles").addEventListener("click", () => {
+  showAllTiles();
+  breakdown.focus();
+});
+
+function showMatchingTiles() {
+  const square = fitsBySquare.get(selectedSquare);
+  if (!square) {
+    showAllTiles();
+    return;
+  }
+  const { x, y, matches } = square;
+  const signature = JSON.stringify([x, y, matches]);
+  if (signature === shownMatches) return;
+  shownMatches = signature;
+  fitHeading.textContent = `Fits at (${x}, ${y})`;
+  fitEmpty.hidden = matches.length > 0;
+  const entries = matches.map(match => ({ ...match, tile: tilesByCode.get(match.code) }));
+  entries.sort((a, b) => a.tile.name.localeCompare(b.tile.name, "en"));
+  fitList.replaceChildren(...entries.map(({ tile, min, max, turns }) => {
+    const item = document.createElement("li");
+    item.className = "fit-tile";
+    const image = tileImage(tile);
+    image.style.transform = `rotate(${turns * 90}deg)`;
+    const name = document.createElement("span");
+    name.textContent = tile.name;
+    const copies = document.createElement("span");
+    copies.className = "fit-copies";
+    copies.textContent = `${formatRange(min, max)} ${min === 1 && max === 1 ? "copy" : "copies"}`;
+    item.append(image, name, copies);
+    return item;
+  }));
+  breakdown.hidden = true;
+  fitDetails.hidden = false;
+}
+
+globalThis.chrome?.runtime?.onMessage?.addListener((message, sender) => {
+  if (message?.type !== "inspect-carcassonne-square" || document.hidden ||
+      sender.id !== chrome.runtime.id || sender.tab?.id !== badgeTab ||
+      message.tableId !== badgeTableId || message.revision !== badgeRevision) return;
+  const square = `${message.x},${message.y}`;
+  if (!fitsBySquare.has(square)) return;
+  selectedSquare = square;
+  showMatchingTiles();
+});
+
 function stopBadges() {
   if (badgeTab != null) {
     chrome.tabs.sendMessage(badgeTab, { type: "clear-carcassonne-fits" }).catch(() => {});
   }
-  badgeTab = badgeRevision = null;
+  badgeTab = badgeRevision = badgeTableId = null;
   badges = [];
+  fitsBySquare.clear();
+  showAllTiles();
   boardLegend.hidden = true;
 }
 
@@ -139,10 +205,16 @@ async function update() {
         return;
       }
 
-      if (badgeTab !== tab.id || badgeRevision !== snapshot.revision) {
-        badges = analyzePlacement(snapshot, countTiles(snapshot));
+      const tableChanged = badgeTab !== tab.id || badgeTableId !== snapshot.tableId;
+      if (tableChanged || badgeRevision !== snapshot.revision) {
+        if (tableChanged) showAllTiles();
+        const squares = analyzePlacement(snapshot, countTiles(snapshot));
+        fitsBySquare = new Map(squares.map(square => [`${square.x},${square.y}`, square]));
+        badges = squares.map(({ x, y, min, max, probability }) => ({ x, y, min, max, probability }));
         badgeTab = tab.id;
         badgeRevision = snapshot.revision;
+        badgeTableId = snapshot.tableId;
+        if (selectedSquare != null) showMatchingTiles();
       }
       const shown = await chrome.tabs.sendMessage(tab.id, {
         type: "show-carcassonne-fits",

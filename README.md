@@ -12,6 +12,8 @@ The panel reads the board and visible discard history as you play or step throug
 
 While the side panel is open, every empty square that shares an edge with a laid tile shows how many remaining copies fit in any rotation. A square with no fits shows 0. Personal odds estimate the chance of a new fitting draw before game end, assuming the square's current neighbors and ordinary turn order. Odds are omitted when the visible table does not establish your future draws.
 
+Shift-click a fit count to inspect that square in the sidebar. The list shows the remaining copies of each matching type and turns its thumbnail to a fitting orientation. **All tiles** returns to the full counter.
+
 After updating the project files, click **Reload** on the extension card in `chrome://extensions`, then refresh the BGA tab.
 
 ## Check the extension

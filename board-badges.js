@@ -1,11 +1,15 @@
 const bgaFitBadges = new Map();
 let bgaBadgeLayer;
 let bgaBadgeTimeout;
+let bgaBadgeEvents;
+let inspectBgaSquare;
 
 function clearBgaBadges() {
   clearTimeout(bgaBadgeTimeout);
+  bgaBadgeEvents?.abort();
   bgaBadgeLayer?.remove();
   bgaBadgeLayer = null;
+  inspectBgaSquare = null;
   bgaFitBadges.clear();
 }
 
@@ -15,7 +19,79 @@ function fitPercent(value) {
   return `${Math.round(value * 100)}%`;
 }
 
-function paintBgaBadges(grid, badges) {
+function listenForBadgeClicks(game) {
+  const board = game.getElementById("map_container");
+  const view = game.defaultView;
+  if (!board || !view) return;
+  bgaBadgeEvents = new AbortController();
+  const options = { capture: true, signal: bgaBadgeEvents.signal };
+  let pressed = null;
+  let suppressClick = false;
+
+  function numberAt(event) {
+    if (!board.contains(event.target)) return null;
+    for (const badge of bgaFitBadges.values()) {
+      const { left, right, top, bottom } = badge.count.getBoundingClientRect();
+      if (event.clientX >= left && event.clientX < right && event.clientY >= top && event.clientY < bottom) {
+        return badge;
+      }
+    }
+    return null;
+  }
+
+  function consume(event) {
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+
+  // Hit-test only a shifted press. The badge stays transparent to regular pointer events.
+  view.addEventListener("pointerdown", event => {
+    if (event.button !== 0) return;
+    suppressClick = false;
+    pressed = null;
+    if (!inspectBgaSquare || !event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return;
+    const badge = numberAt(event);
+    if (!badge) return;
+    pressed = { badge, pointerId: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
+    consume(event);
+  }, options);
+
+  view.addEventListener("pointermove", event => {
+    if (event.pointerId !== pressed?.pointerId) return;
+    if (!event.buttons) {
+      pressed = null;
+      return;
+    }
+    if (Math.hypot(event.clientX - pressed.x, event.clientY - pressed.y) > 6) pressed.moved = true;
+    consume(event);
+  }, options);
+
+  view.addEventListener("pointerup", event => {
+    if (event.pointerId !== pressed?.pointerId || event.button !== 0) return;
+    const { badge, moved } = pressed;
+    pressed = null;
+    suppressClick = true;
+    consume(event);
+    if (!moved && numberAt(event) === badge) inspectBgaSquare?.(badge);
+  }, options);
+
+  view.addEventListener("click", event => {
+    // Chrome can still dispatch a click after a cancelled pointer press.
+    if (!suppressClick || !event.detail || event.button !== 0) return;
+    suppressClick = false;
+    consume(event);
+  }, options);
+
+  view.addEventListener("pointercancel", event => {
+    if (event.pointerId === pressed?.pointerId) pressed = null;
+  }, options);
+  view.addEventListener("blur", () => {
+    pressed = null;
+    suppressClick = false;
+  }, options);
+}
+
+function paintBgaBadges(grid, badges, inspect) {
   if (!grid || !badges.length) {
     clearBgaBadges();
     return false;
@@ -38,7 +114,9 @@ function paintBgaBadges(grid, badges) {
       zIndex: "5"
     });
     parent.appendChild(bgaBadgeLayer);
+    listenForBadgeClicks(game);
   }
+  inspectBgaSquare = inspect;
 
   const active = new Set();
   for (const badge of badges) {
@@ -72,7 +150,7 @@ function paintBgaBadges(grid, badges) {
         pointerEvents: "none"
       });
       bgaBadgeLayer.appendChild(element);
-      existing = { element, signature: "" };
+      existing = { element, signature: "", x: badge.x, y: badge.y };
       bgaFitBadges.set(square, existing);
     }
 
@@ -85,6 +163,7 @@ function paintBgaBadges(grid, badges) {
         if (index === 0) line.style.fontSize = "20px";
         return line;
       }));
+      existing.count = existing.element.firstElementChild;
       existing.signature = signature;
     }
   }

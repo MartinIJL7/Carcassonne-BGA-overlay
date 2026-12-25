@@ -10,8 +10,8 @@ function edgesFor(tile, turns) {
   return upright.map((_, side) => upright[(side + 4 - turns) % 4]);
 }
 
-function fits(tile, required) {
-  return directions.some((_, turns) =>
+function firstFit(tile, required) {
+  return directions.findIndex((_, turns) =>
     edgesFor(tile, turns).every((terrain, side) => required[side] == null || terrain === required[side])
   );
 }
@@ -99,6 +99,11 @@ export function analyzePlacement(snapshot, count) {
   }
 
   const inventory = getInventory(snapshot, count);
+  const revealedByType = new Map();
+  for (const tile of inventory.revealed) {
+    revealedByType.set(tile.code, (revealedByType.get(tile.code) ?? 0) + 1);
+  }
+
   return [...squares.values()].flatMap(square => {
     const required = [];
     for (const [side, [dx, dy]] of directions.entries()) {
@@ -108,9 +113,23 @@ export function analyzePlacement(snapshot, count) {
       if (!tile || !Number.isInteger(neighbor.turns)) return [];
       required[side] = edgesFor(tile, neighbor.turns)[(side + 2) % 4];
     }
-    const fitting = count.rows.filter(row => fits(row.tile, required));
-    const fitsInPool = fitting.reduce((sum, row) => sum + inventory.available.get(row.tile.code), 0);
-    const knownFits = inventory.revealed.filter(tile => fits(tile, required)).length;
+    const matches = [];
+    let fitsInPool = 0;
+    let knownFits = 0;
+    for (const { tile } of count.rows) {
+      const turns = firstFit(tile, required);
+      if (turns < 0) continue;
+      const copies = inventory.available.get(tile.code);
+      const revealed = revealedByType.get(tile.code) ?? 0;
+      fitsInPool += copies;
+      knownFits += revealed;
+      const max = revealed + Math.min(copies, inventory.total);
+      if (max > 0) {
+        const min = revealed + Math.max(0, copies - inventory.unknownDiscards);
+        matches.push({ code: tile.code, min, max, turns });
+      }
+    }
+
     const min = Math.max(0, fitsInPool - inventory.unknownDiscards);
     const max = Math.min(fitsInPool, inventory.total);
     const probability = inventory.draws == null || inventory.draws > inventory.total
@@ -120,7 +139,8 @@ export function analyzePlacement(snapshot, count) {
       ...square,
       min: min + knownFits,
       max: max + knownFits,
-      probability
+      probability,
+      matches
     }];
   });
 }

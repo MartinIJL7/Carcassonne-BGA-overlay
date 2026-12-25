@@ -187,8 +187,10 @@ const readBgaSnapshot = (() => {
     });
     const hands = readHands(game, placed);
     if (hands.players.some(player => player.count > 1)) return { state: "unsupported" };
+    const tableId = new URL(game.URL).searchParams.get("table") ??
+      new URL(page.URL).searchParams.get("table");
     return {
-      state: "ready", placed, discards,
+      state: "ready", tableId, placed, discards,
       board: { placed: positioned, pile, ...hands }
     };
   }
@@ -219,8 +221,15 @@ const readBgaSnapshot = (() => {
     if (message.type === "read-carcassonne-table") {
       reply({ ...snapshot, revision });
     } else if (snapshot.state === "ready" && message.revision === revision) {
-      const grid = readBgaGrid(bgaGameDocument(document), snapshot.board.placed);
-      reply(paintBgaBadges(grid, message.badges));
+      const game = bgaGameDocument(document);
+      const grid = readBgaGrid(game, snapshot.board.placed);
+      const inspect = ({ x, y }) => {
+        chrome.runtime.sendMessage({
+          type: "inspect-carcassonne-square", x, y,
+          tableId: snapshot.tableId, revision: message.revision
+        }).catch(() => {});
+      };
+      reply(paintBgaBadges(grid, message.badges, inspect));
     } else {
       clearBgaBadges();
       reply(false);

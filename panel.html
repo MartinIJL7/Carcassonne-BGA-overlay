@@ -21,8 +21,16 @@
       <div><span>On table</span><strong id="on-table">—</strong></div>
     </section>
     <p id="status" role="status">Open a Carcassonne table or replay on Board Game Arena.</p>
-    <p id="board-legend" hidden>Board badges show fitting copies and future draw odds. A 0 marks a blocked square.</p>
-    <section id="breakdown" aria-label="Counts by tile type" hidden>
+    <p id="board-legend" hidden>Board badges show fitting copies and future draw odds. Shift-click a fit count to see the tiles.</p>
+    <section id="fit-details" aria-labelledby="fit-heading" hidden>
+      <div class="fit-header">
+        <h2 id="fit-heading"></h2>
+        <button id="all-tiles" type="button">All tiles</button>
+      </div>
+      <p id="fit-empty" hidden>No remaining tiles fit this square.</p>
+      <ul id="fit-list" aria-label="Fitting tile types and remaining copies"></ul>
+    </section>
+    <section id="breakdown" aria-label="Counts by tile type" tabindex="-1" hidden>
       <table>
         <thead>
           <tr>
