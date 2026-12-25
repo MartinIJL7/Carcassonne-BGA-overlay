@@ -1,5 +1,6 @@
 // BGA IDs identify physical copies. Each display range combines copies with the
 // same terrain, including shield variants.
+// The compass edges also match BGA's unrotated first- and second-edition sprites.
 const definitions = [
   ["A", 66, 67, "Monastery with road", [], "S", "monastery"],
   ["B", 62, 65, "Monastery", [], "", "monastery"],

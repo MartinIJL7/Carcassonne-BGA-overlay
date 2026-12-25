@@ -39,6 +39,7 @@ export function countTiles(snapshot) {
       // The combined pile and hands also cap the number of copies of any one type.
       return {
         tile,
+        available,
         onTable: placed.get(tile.code) ?? 0,
         minInDeck: Math.max(0, available - unidentified),
         maxInDeck: Math.min(available, inDeck)

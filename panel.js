@@ -1,11 +1,13 @@
 import { countTiles } from "./counter.js";
 import { tileImage } from "./diagrams.js";
+import { analyzePlacement } from "./placement.js";
 import { sortTileRows } from "./sorting.js";
 
 const summary = document.querySelector(".summary");
 const breakdown = document.getElementById("breakdown");
 const rows = document.getElementById("tile-rows");
 const status = document.getElementById("status");
+const boardLegend = document.getElementById("board-legend");
 const deckTotal = document.getElementById("deck");
 const tableTotal = document.getElementById("on-table");
 const sortButtons = [...document.querySelectorAll("[data-sort]")];
@@ -14,6 +16,9 @@ let previousResult = "";
 let tileRows = [];
 let sortColumn = null;
 let ascending = false;
+let badgeTab = null;
+let badgeRevision = null;
+let badges = [];
 
 const messages = {
   "other-game": "Open a Carcassonne table or replay on Board Game Arena.",
@@ -69,7 +74,8 @@ for (const button of sortButtons) {
 }
 
 function render(snapshot) {
-  const currentResult = JSON.stringify(snapshot);
+  const { state, placed, discards } = snapshot;
+  const currentResult = JSON.stringify({ state, placed, discards });
   if (currentResult === previousResult) return;
   previousResult = currentResult;
 
@@ -92,18 +98,51 @@ function render(snapshot) {
   paintRows();
 }
 
+function stopBadges() {
+  if (badgeTab != null) {
+    chrome.tabs.sendMessage(badgeTab, { type: "clear-carcassonne-fits" }).catch(() => {});
+  }
+  badgeTab = badgeRevision = null;
+  badges = [];
+  boardLegend.hidden = true;
+}
+
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) stopBadges();
+});
+window.addEventListener("pagehide", stopBadges);
+
 async function update() {
   let state = "other-game";
   try {
+    if (document.hidden) return;
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (badgeTab != null && badgeTab !== tab?.id) stopBadges();
     if (tab?.id != null) {
       state = "disconnected";
       const snapshot = await chrome.tabs.sendMessage(tab.id, { type: "read-carcassonne-table" });
       render(snapshot ?? { state });
+      if (document.hidden || !snapshot?.board) {
+        stopBadges();
+        return;
+      }
+
+      if (badgeTab !== tab.id || badgeRevision !== snapshot.revision) {
+        badges = analyzePlacement(snapshot, countTiles(snapshot));
+        badgeTab = tab.id;
+        badgeRevision = snapshot.revision;
+      }
+      const shown = await chrome.tabs.sendMessage(tab.id, {
+        type: "show-carcassonne-fits",
+        revision: snapshot.revision,
+        badges
+      }).catch(() => false);
+      boardLegend.hidden = document.hidden || !shown || !badges.length;
     } else {
       render({ state });
     }
   } catch {
+    stopBadges();
     render({ state });
   } finally {
     // The adapter only scans the table while its side panel is open.

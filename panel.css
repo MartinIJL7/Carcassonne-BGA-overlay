@@ -27,6 +27,7 @@ header p { color: #526457; margin: 5px 0 0; }
 .summary strong { font: 700 28px/1.1 Georgia, serif; font-variant-numeric: lining-nums tabular-nums; }
 .summary small { color: #475b50; }
 #status { margin: 12px 0; color: #475b50; }
+#board-legend { margin: 10px 0 5px; color: #475b50; font-size: 0.85rem; }
 
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 thead { color: #435c4b; font-size: 0.82rem; }

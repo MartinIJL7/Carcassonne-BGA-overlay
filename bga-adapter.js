@@ -1,3 +1,39 @@
+function findBgaGameFrame(page) {
+  return page.querySelector("iframe#gameIframe") ??
+    [...page.querySelectorAll("iframe[src]")].find(frame =>
+      /\/(?:carcassonne\/?|archive\/replay\/[^/?#]+\/?)(?:[?#]|$)/i.test(frame.src)
+    );
+}
+
+function bgaGameDocument(page) {
+  const frame = findBgaGameFrame(page);
+  return frame ? frame.contentDocument : page;
+}
+
+function readBgaGrid(game, placed) {
+  if (!game) return null;
+  const anchors = placed.flatMap(point => {
+    const tile = game.getElementById(`tile_${point.id}`);
+    return tile?.offsetParent && tile.offsetWidth && tile.offsetHeight ? [{ ...point, tile }] : [];
+  });
+  if (!anchors.length) return null;
+
+  const { tile, x, y } = anchors[0];
+  const parent = tile.offsetParent;
+  const firstInOtherColumn = anchors.find(anchor => anchor.x !== x && anchor.tile.offsetParent === parent);
+  const firstInOtherRow = anchors.find(anchor => anchor.y !== y && anchor.tile.offsetParent === parent);
+  const measuredX = firstInOtherColumn && (firstInOtherColumn.tile.offsetLeft - tile.offsetLeft) / (firstInOtherColumn.x - x);
+  const measuredY = firstInOtherRow && (firstInOtherRow.tile.offsetTop - tile.offsetTop) / (firstInOtherRow.y - y);
+  // Measure in board coordinates. A new board has only the starter, so use BGA's 89px grid.
+  const stepX = measuredX > 0 ? measuredX : measuredY > 0 ? measuredY : 89;
+  const stepY = measuredY > 0 ? measuredY : stepX;
+  return {
+    parent, stepX, stepY,
+    originX: tile.offsetLeft + tile.offsetWidth / 2 - x * stepX,
+    originY: tile.offsetTop + tile.offsetHeight / 2 - y * stepY
+  };
+}
+
 const readBgaSnapshot = (() => {
   const gameSelector = ".bgagame-carcassonne";
   const discardPattern = /cannot play and discards|kann das Plättchen nicht anlegen und wirft es ab|ne peut pas jouer et défausse/i;
@@ -46,19 +82,92 @@ const readBgaSnapshot = (() => {
       .map(entry => visibleSprite(entry.querySelector(".tile_art")) ?? {});
   }
 
+  function coordinates(element) {
+    const position = /^place_(-?\d+)x(-?\d+)$/.exec(element?.id ?? "");
+    return position && { x: Number(position[1]), y: Number(position[2]) };
+  }
+
+  function rotation(art) {
+    if (!art) return null;
+    const transform = art.style.transform || art.ownerDocument.defaultView.getComputedStyle(art).transform;
+    if (!transform || transform === "none") return 0;
+    try {
+      const matrix = new DOMMatrixReadOnly(transform);
+      const quarterTurns = Math.atan2(matrix.b, matrix.a) / (Math.PI / 2);
+      const turns = Math.round(quarterTurns);
+      return Math.abs(turns - quarterTurns) < 0.01 ? (turns + 4) % 4 : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function handOwner(game, hand, players) {
+    if (!hand) return null;
+    const owner = players.find(({ id }) =>
+      game.getElementById(`overall_player_board_${id}`)?.contains(hand) ||
+      game.getElementById(`player_board_${id}`)?.contains(hand)
+    );
+    if (owner || !isVisible(hand)) return owner?.id ?? null;
+
+    // Some BGA layouts position the hand over its player panel from a separate container.
+    const box = hand.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    const panels = players.filter(({ id }) => {
+      const panel = game.getElementById(`overall_player_board_${id}`) ??
+        game.getElementById(`player_board_${id}`);
+      const bounds = panel?.getBoundingClientRect();
+      return bounds && x >= bounds.left && x < bounds.right && y >= bounds.top && y < bounds.bottom;
+    });
+    return panels.length === 1 ? panels[0].id : null;
+  }
+
+  function readHands(game, placed) {
+    const players = [...game.querySelectorAll('[id^="hand-count-"]')].flatMap(badge => {
+      const match = /^hand-count-(\d+)$/.exec(badge.id);
+      if (!match || !isVisible(badge)) return [];
+      const count = badge.textContent.trim();
+      return [{ id: match[1], count: /^\d+$/.test(count) ? Number(count) : null, tile: null }];
+    });
+    const hand = game.getElementById("handtile0");
+    const ownTile = visibleSprite(hand);
+    const viewer = ownTile ? handOwner(game, hand, players) : null;
+    const title = game.getElementById("pagemaintitletext");
+    const titleText = title?.textContent.trim().replace(/\s+/g, " ") ?? "";
+    const placing = /\b(?:must|have to|need to) place a tile\b/i.test(titleText);
+    let active = null;
+    if (placing && /^you\b/i.test(titleText)) {
+      active = viewer;
+    } else if (placing) {
+      const activeName = players.find(({ id }) => {
+        const label = game.getElementById(`player_name_${id}`);
+        const name = (label?.querySelector("a") ?? label)?.textContent.trim();
+        return name && titleText.startsWith(`${name} `);
+      });
+      active = activeName?.id ?? null;
+    }
+
+    for (const player of players) {
+      const own = player.id === viewer ? ownTile : null;
+      const shown = player.id === active ? visibleSprite(game.getElementById("title_tile")) : null;
+      const tile = own ?? shown;
+      if (player.count === 1 && tile && (tile.id == null || !placed.includes(tile.id))) player.tile = tile;
+    }
+    return { players, viewer, next: active };
+  }
+
   function snapshot(page = document) {
-    const frame = page.querySelector("iframe#gameIframe");
-    const game = frame ? frame.contentDocument : page;
+    const game = bgaGameDocument(page);
     // Let a separately injected reader answer when the board is in a cross-origin frame.
     if (!game) return null;
-    if (frame && game.URL === "about:blank" && !game.querySelector(gameSelector)) return { state: "loading" };
+    if (game !== page && game.URL === "about:blank" && !game.querySelector(gameSelector)) return { state: "loading" };
     if (!game.querySelector(gameSelector)) return { state: "other-game" };
     const board = game.getElementById("map_container");
     if (!board) return { state: "loading" };
 
-    const placed = [...board.querySelectorAll(".bdtile[id^='tile_']")]
-      .filter(element => isVisible(element) && /^tile_\d+$/.test(element.id))
-      .map(element => Number(element.id.slice(5)));
+    const boardTiles = [...board.querySelectorAll(".bdtile[id^='tile_']")]
+      .filter(element => isVisible(element) && /^tile_\d+$/.test(element.id));
+    const placed = boardTiles.map(element => Number(element.id.slice(5)));
     if (!placed.length) return { state: "loading" };
 
     // BGA uses tile 36 as the standard starter. River replaces it during setup.
@@ -69,16 +178,52 @@ const readBgaSnapshot = (() => {
       (pile != null && pile + placed.length > 72) ||
       revealedIds.some(id => id < 1 || id > 72) ||
       ["handtile1", "handtile2"].some(id => visibleSprite(game.getElementById(id)));
-    return unsupported ? { state: "unsupported" } : { state: "ready", placed, discards };
+    if (unsupported) return { state: "unsupported" };
+
+    const positioned = boardTiles.flatMap((element, index) => {
+      const point = coordinates(element.querySelector(":scope > [id^='place_']"));
+      if (!point) return [];
+      return [{ ...point, id: placed[index], turns: rotation(element.querySelector(":scope > .tile_art")) }];
+    });
+    const hands = readHands(game, placed);
+    if (hands.players.some(player => player.count > 1)) return { state: "unsupported" };
+    return {
+      state: "ready", placed, discards,
+      board: { placed: positioned, pile, ...hands }
+    };
   }
 
   return snapshot;
 })();
 
-globalThis.chrome?.runtime?.onMessage?.addListener((message, sender, reply) => {
-  if (sender.id !== chrome.runtime.id || message?.type !== "read-carcassonne-table") return;
-  // The shell can read a same-origin game iframe directly, so only one listener replies.
-  if (window.frameElement?.id === "gameIframe") return;
-  const snapshot = readBgaSnapshot();
-  if (snapshot && (window === window.top || snapshot.state !== "other-game")) reply(snapshot);
-});
+(() => {
+  let lastSnapshot = "";
+  let revision = 0;
+  globalThis.chrome?.runtime?.onMessage?.addListener((message, sender, reply) => {
+    if (sender.id !== chrome.runtime.id) return;
+    // The shell handles a same-origin game iframe even on table views without an iframe ID.
+    const frame = window.frameElement;
+    if (frame && findBgaGameFrame(frame.ownerDocument) === frame) return;
+    if (message?.type === "clear-carcassonne-fits") {
+      clearBgaBadges();
+      return;
+    }
+    if (!["read-carcassonne-table", "show-carcassonne-fits"].includes(message?.type)) return;
+    const snapshot = readBgaSnapshot();
+    if (!snapshot || (window !== window.top && snapshot.state === "other-game")) return;
+    const signature = JSON.stringify(snapshot);
+    if (signature !== lastSnapshot) {
+      lastSnapshot = signature;
+      revision++;
+    }
+    if (message.type === "read-carcassonne-table") {
+      reply({ ...snapshot, revision });
+    } else if (snapshot.state === "ready" && message.revision === revision) {
+      const grid = readBgaGrid(bgaGameDocument(document), snapshot.board.placed);
+      reply(paintBgaBadges(grid, message.badges));
+    } else {
+      clearBgaBadges();
+      reply(false);
+    }
+  });
+})();

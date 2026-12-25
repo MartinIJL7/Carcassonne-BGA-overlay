@@ -10,6 +10,8 @@ A Chrome side panel for counting standard base-game Carcassonne tiles on Board G
 
 The panel reads the board and visible discard history as you play or step through a replay. **On table** counts placed tiles. **In deck** includes both the draw pile and players’ hands, with ranges by type when BGA shows a discard without identifying it. Tiles that differ only by a shield share a row. Click **In deck** or **On table** to sort, then click again to reverse the order. The project supports the standard 72-tile inventory and both BGA tile art editions.
 
+While the side panel is open, every empty square that shares an edge with a laid tile shows how many remaining copies fit in any rotation. A square with no fits shows 0. Personal odds estimate the chance of a new fitting draw before game end, assuming the square's current neighbors and ordinary turn order. Odds are omitted when the visible table does not establish your future draws.
+
 After updating the project files, click **Reload** on the extension card in `chrome://extensions`, then refresh the BGA tab.
 
 ## Check the extension

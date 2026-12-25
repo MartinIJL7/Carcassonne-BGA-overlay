@@ -1,6 +1,7 @@
 import { tiles, tileById, tileTotal } from "../catalog.js";
 import { countTiles } from "../counter.js";
 import { tileImage } from "../diagrams.js";
+import { analyzePlacement, chanceOfFit, futureDraws } from "../placement.js";
 import { sortTileRows } from "../sorting.js";
 
 const result = document.getElementById("result");
@@ -166,6 +167,158 @@ test("the count columns sort both ways and the initial layout is alphabetical", 
   equal(first(null, false), "I");
   equal([first("in-deck", true), first("in-deck", false)], ["A", "V"]);
   equal([first("on-table", true), first("on-table", false)], ["I", "A"]);
+});
+
+function analyzed(snapshot) {
+  return analyzePlacement(snapshot, countTiles(snapshot));
+}
+
+function stockFixture(pile = 8) {
+  const players = [
+    { id: "opponent", count: 1, tile: { id: 40 } },
+    { id: "viewer", count: 1, tile: { id: 37 } }
+  ];
+  const inStock = [22, 68, 41, 42, 43, 48, 49, 62].slice(0, pile);
+  const kept = new Set([36, 37, 40, ...inStock]);
+  return {
+    placed: [36],
+    discards: [...tileById.keys()].filter(id => !kept.has(id)).map(id => ({ id })),
+    board: {
+      placed: [{ id: 36, x: 0, y: 0, turns: 0 }],
+      players, pile, viewer: "viewer", next: "opponent"
+    }
+  };
+}
+
+test("the 270° board sample changes the terrain needed by its shaded square", () => {
+  fixture.innerHTML = `
+    <div class="bgagame-carcassonne">
+      <div id="map_container">
+        <div class="bdtile" id="tile_36">
+          <div class="tile_art second_edition"></div><div id="place_0x0"></div>
+        </div>
+        <div id="tile_6" class="bdtile" style="top:-89px;left:445px">
+          <div id="tile_art_6" class="tile_art second_edition" style="background-position:33.3333% 0%;transform:rotate(270deg)"></div>
+          <div id="place_5x-1"></div>
+        </div>
+        <div id="place_5x-2" class="place" style="top:-178px;left:445px;opacity:1"></div>
+      </div>
+      <div id="remainingblock">8 tiles remaining</div>
+      <div id="pagemaintitletext"><span>Opponent</span> must place a tile</div>
+      <div id="player_board_10"><div id="player_name_10">Opponent</div><div id="hand-count-10" class="tile-back-icon">1</div></div>
+      <div id="player_board_20">
+        <div id="player_name_20">Viewer</div><div id="hand-count-20" class="tile-back-icon">1</div>
+        <div id="handtile0" class="handtile second_edition" style="background-position:86.6667% 33.3333%;opacity:1"></div>
+      </div>
+    </div>`;
+  const snapshot = readBgaSnapshot();
+  equal(snapshot.board.placed[1], { x: 5, y: -1, id: 6, turns: 3 });
+  equal([snapshot.board.viewer, snapshot.board.next, snapshot.board.pile], ["20", "10", 8]);
+  equal(snapshot.board.players.map(player => [player.count, player.tile?.id ?? null]), [[1, null], [1, 62]]);
+
+  snapshot.board.players = [];
+  snapshot.discards = [...tileById.keys()].filter(id => ![36, 6, 40, 62, 68].includes(id)).map(id => ({ id }));
+  const fitsAboveTile = () => analyzed(snapshot).find(badge => badge.x === 5 && badge.y === -2).min;
+  equal(fitsAboveTile(), 2);
+  snapshot.board.placed[1].turns = 0;
+  equal(fitsAboveTile(), 1);
+});
+
+test("the starter produces four orthogonal badges without any BGA placement elements", () => {
+  equal(analyzed(stockFixture()).map(({ x, y }) => [x, y]), [[0, -1], [1, 0], [0, 1], [-1, 0]]);
+});
+
+test("the modern table shell recognizes a Carcassonne iframe without an ID", () => {
+  const page = document.implementation.createHTMLDocument("Standalone table shell");
+  page.body.innerHTML = '<iframe></iframe><iframe src="https://boardgamearena.com/10/carcassonne?table=1"></iframe>';
+  equal(findBgaGameFrame(page) === page.body.lastElementChild, true);
+});
+
+test("two fits among eight unknown tiles over four draws is about 79%", () => {
+  equal(Math.round(chanceOfFit(8, 2, 4) * 100), 79);
+  equal(futureDraws(7, ["opponent", "viewer"], "opponent", "viewer"), 3);
+  equal(futureDraws(7, ["opponent", "viewer"], "viewer", "viewer"), 4);
+  equal(futureDraws(7, ["one", "two", "three"], "two", "one"), 2);
+});
+
+test("a fitting pre-dealt tile counts once and is outside the pool of future draws", () => {
+  const [badge] = analyzed(stockFixture());
+  equal([badge.min, badge.max, badge.probability.map(p => Math.round(p * 100))], [3, 3, [79, 79]]);
+});
+
+test("a hidden opponent hand adds to the unknown pool but adds no future draw", () => {
+  const snapshot = stockFixture();
+  snapshot.board.players[0].tile = null;
+  const [badge] = analyzed(snapshot);
+  equal([badge.min, badge.max, Math.round(badge.probability[0] * 100)], [3, 3, 72]);
+});
+
+test("an unidentified discard produces joint fit and probability bounds", () => {
+  const snapshot = stockFixture();
+  snapshot.discards[snapshot.discards.findIndex(tile => tile.id === 23)] = {};
+  const [badge] = analyzed(snapshot);
+  equal([badge.min, badge.max, badge.probability.map(p => Math.round(p * 100))], [3, 4, [79, 93]]);
+});
+
+test("zero future draws give zero odds even when a held copy fits", () => {
+  const [badge] = analyzed(stockFixture(0));
+  equal([badge.min, badge.max, badge.probability], [1, 1, [0, 0]]);
+});
+
+test("a newly placed adjacent tile reduces the fits and can end a draw opportunity", () => {
+  const snapshot = stockFixture();
+  snapshot.placed.push(41);
+  snapshot.board.placed.push({ id: 41, x: 1, y: -1, turns: 1 });
+  snapshot.board.pile--;
+  const badges = analyzed(snapshot);
+  const sharedSquare = badges.filter(badge => badge.x === 0 && badge.y === -1);
+  equal(sharedSquare.map(badge => [badge.min, badge.max, badge.probability]), [[1, 1, [0, 0]]]);
+  equal(badges.some(badge => badge.x === 1 && badge.y === -1), false);
+
+  snapshot.discards.push({ id: 37 });
+  snapshot.board.players[1].tile = { id: 42 };
+  snapshot.board.pile--;
+  const blocked = analyzed(snapshot).find(badge => badge.x === 0 && badge.y === -1);
+  equal([blocked.min, blocked.max], [0, 0]);
+});
+
+test("an unknown turn keeps the count and omits the probability", () => {
+  const snapshot = stockFixture();
+  snapshot.board.next = null;
+  const [badge] = analyzed(snapshot);
+  equal([badge.min, badge.max, badge.probability], [3, 3, null]);
+});
+
+test("board badges stay visible over hidden and missing squares and keep native highlights clickable", () => {
+  fixture.innerHTML = `
+    <div id="map_container" style="position:relative;width:400px;height:400px;transform-origin:top left">
+      <div id="tile_36" class="bdtile" style="position:absolute;left:160px;top:160px;width:89px;height:89px"></div>
+      <div id="place_0x-1" class="place" style="position:absolute;left:160px;top:71px;width:89px;height:89px"></div>
+      <div id="place_1x0" class="place" style="display:none"></div>
+    </div>`;
+  const snapshot = stockFixture();
+  const grid = readBgaGrid(document, snapshot.board.placed);
+  const badges = analyzed(snapshot);
+  badges[1] = { x: 1, y: 0, min: 0, max: 0, probability: [0, 0] };
+  paintBgaBadges(grid, badges);
+  paintBgaBadges(grid, badges);
+  const layer = fixture.querySelector("[data-carcassonne-fit-layer]");
+  const label = layer.children[0];
+  const square = document.getElementById("place_0x-1");
+  equal([layer.childElementCount, square.childElementCount, label.textContent], [4, 0, "379%"]);
+  equal([layer.children[1].textContent, getComputedStyle(layer.children[1]).visibility], ["0", "visible"]);
+  equal(getComputedStyle(label).pointerEvents, "none");
+  const initialBox = label.getBoundingClientRect();
+  const hit = document.elementFromPoint(initialBox.x + initialBox.width / 2, initialBox.y + initialBox.height / 2);
+  equal(hit === square, true);
+
+  grid.parent.style.transform = "translate(10px, 30px) scale(.8)";
+  const tileBox = square.getBoundingClientRect();
+  const badgeBox = label.getBoundingClientRect();
+  equal(Math.round(tileBox.x + tileBox.width / 2 - badgeBox.x - badgeBox.width / 2), 0);
+  equal(Math.round(tileBox.y + tileBox.height / 2 - badgeBox.y - badgeBox.height / 2), 0);
+  clearBgaBadges();
+  equal(fixture.querySelector("[data-carcassonne-fit-layer]"), null);
 });
 
 fixture.replaceChildren();
