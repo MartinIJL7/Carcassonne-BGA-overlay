@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Carcassonne Tile Counter</title>
   <link rel="stylesheet" href="panel.css">
+  <script defer src="draw-odds-format.js"></script>
   <script type="module" src="panel.js"></script>
 </head>
 <body>
@@ -31,7 +32,7 @@
         <button id="all-tiles" type="button">All tiles</button>
       </div>
       <p id="fit-empty" hidden>No remaining tiles fit this square.</p>
-      <ul id="fit-list" aria-label="Fitting tile types and remaining copies"></ul>
+      <ul id="fit-list" aria-label="Fitting tile types, remaining copies, and draw odds"></ul>
     </section>
     <section id="breakdown" aria-label="Counts by tile type" tabindex="-1" hidden>
       <table>

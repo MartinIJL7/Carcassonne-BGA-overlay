@@ -12,7 +12,7 @@ The panel reads the board and visible discard history as you play or step throug
 
 While the side panel is open, every empty square that shares an edge with a laid tile shows how many remaining copies fit in any rotation. A square with no fits shows 0. Personal odds estimate the chance of a new fitting draw before game end, assuming the square's current neighbors and ordinary turn order. Odds are omitted when the visible table does not establish your future draws.
 
-Shift-click a fit count to inspect that square in the sidebar. The list shows the remaining copies of each matching type and turns its thumbnail to a fitting orientation. **All tiles** returns to the full counter.
+Shift-click a fit count to inspect that square in the sidebar. Each row shows the remaining copies of that type, your chance of drawing at least one, and a thumbnail in a fitting orientation. **All tiles** returns to the full counter.
 
 On tables and replays with second-edition artwork, a colored dot identifies who placed each tile that can be matched to the English placement log.
 

@@ -145,6 +145,11 @@ function revealedCounts(inventory) {
   return counts;
 }
 
+function drawOdds({ total, draws }, min, max) {
+  if (draws == null || draws > total) return null;
+  return [chanceOfFit(total, min, draws), chanceOfFit(total, max, draws)];
+}
+
 export function analyzePlacement(snapshot, count) {
   if (!snapshot.board || !count) return [];
   const { placed } = snapshot.board;
@@ -182,23 +187,26 @@ export function analyzePlacement(snapshot, count) {
       const revealed = revealedByType.get(tile.code) ?? 0;
       fitsInPool += copies;
       knownFits += revealed;
-      const max = revealed + Math.min(copies, inventory.total);
-      if (max > 0) {
-        const min = revealed + Math.max(0, copies - inventory.unknownDiscards);
-        matches.push({ code: tile.code, min, max, turns });
+      const max = Math.min(copies, inventory.total);
+      if (max + revealed > 0) {
+        const min = Math.max(0, copies - inventory.unknownDiscards);
+        matches.push({
+          code: tile.code,
+          min: min + revealed,
+          max: max + revealed,
+          turns,
+          probability: drawOdds(inventory, min, max)
+        });
       }
     }
 
     const min = Math.max(0, fitsInPool - inventory.unknownDiscards);
     const max = Math.min(fitsInPool, inventory.total);
-    const probability = inventory.draws == null || inventory.draws > inventory.total
-      ? null
-      : [chanceOfFit(inventory.total, min, inventory.draws), chanceOfFit(inventory.total, max, inventory.draws)];
     return [{
       ...square,
       min: min + knownFits,
       max: max + knownFits,
-      probability,
+      probability: drawOdds(inventory, min, max),
       preview,
       matches
     }];

@@ -15,12 +15,6 @@ function clearBgaBadges() {
   bgaTileOwnerDots.clear();
 }
 
-function fitPercent(value) {
-  if (value > 0 && value < 0.005) return "<1%";
-  if (value < 1 && value >= 0.995) return ">99%";
-  return `${Math.round(value * 100)}%`;
-}
-
 function listenForBadgeClicks(game) {
   const board = game.getElementById("map_container");
   const view = game.defaultView;
@@ -159,8 +153,7 @@ function paintBgaBadges(grid, badges, inspect, tileOwners = []) {
     const square = `${badge.x},${badge.y}`;
     active.add(square);
     const count = badge.min === badge.max ? String(badge.min) : `${badge.min}–${badge.max}`;
-    const percent = badge.max === 0 ? [] : badge.probability?.map(fitPercent) ?? [];
-    const odds = [...new Set(percent)].join("–");
+    const odds = badge.max === 0 ? "" : formatDrawOdds(badge.probability);
     const lines = [count, odds].filter(Boolean);
     const signature = [badge.preview ? "preview" : "live", ...lines].join("\n");
 

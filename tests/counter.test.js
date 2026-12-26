@@ -252,10 +252,21 @@ test("a fitting pre-dealt tile counts once and is outside the pool of future dra
   const [badge] = analyzed(stockFixture());
   equal([badge.min, badge.max, badge.probability.map(p => Math.round(p * 100))], [3, 3, [79, 79]]);
   equal(badge.matches, [
-    { code: "C", min: 1, max: 1, turns: 0 },
-    { code: "D", min: 1, max: 1, turns: 2 },
-    { code: "E", min: 1, max: 1, turns: 2 }
+    { code: "C", min: 1, max: 1, turns: 0, probability: [0.5, 0.5] },
+    { code: "D", min: 1, max: 1, turns: 2, probability: [0, 0] },
+    { code: "E", min: 1, max: 1, turns: 2, probability: [0.5, 0.5] }
   ]);
+});
+
+test("per-type odds use only unknown copies when another copy is already held", () => {
+  const badge = badgeAt(analyzed(stockFixture()), 1, 0);
+  const { min, max, probability } = badge.matches.find(match => match.code === "U");
+  equal([min, max, formatDrawOdds(probability)], [4, 4, "93%"]);
+});
+
+test("draw odds labels keep ranges and distinguish near certainty from certainty", () => {
+  equal([null, [0, 0], [0.001, 0.002], [0.48, 0.995], [1, 1]].map(formatDrawOdds),
+    ["", "0%", "<1%", "48%–>99%", "100%"]);
 });
 
 test("a hidden opponent hand adds to the unknown pool but adds no future draw", () => {
@@ -263,6 +274,7 @@ test("a hidden opponent hand adds to the unknown pool but adds no future draw", 
   snapshot.board.players[0].tile = null;
   const [badge] = analyzed(snapshot);
   equal([badge.min, badge.max, Math.round(badge.probability[0] * 100)], [3, 3, 72]);
+  equal(formatDrawOdds(badge.matches.find(match => match.code === "E").probability), "44%");
 });
 
 test("an unidentified discard produces joint fit and probability bounds", () => {
@@ -270,7 +282,8 @@ test("an unidentified discard produces joint fit and probability bounds", () => 
   snapshot.discards[snapshot.discards.findIndex(tile => tile.id === 23)] = {};
   const [badge] = analyzed(snapshot);
   equal([badge.min, badge.max, badge.probability.map(p => Math.round(p * 100))], [3, 4, [79, 93]]);
-  equal(badge.matches.map(({ code, min, max }) => [code, min, max]), [["C", 0, 1], ["D", 1, 1], ["E", 1, 2]]);
+  equal(badge.matches.map(({ code, min, max, probability }) => [code, min, max, formatDrawOdds(probability)]),
+    [["C", 0, 1, "0%–50%"], ["D", 1, 1, "0%"], ["E", 1, 2, "50%–79%"]]);
 });
 
 test("zero future draws give zero odds even when a held copy fits", () => {
@@ -301,6 +314,7 @@ test("an unknown turn keeps the count and omits the probability", () => {
   snapshot.board.next = null;
   const [badge] = analyzed(snapshot);
   equal([badge.min, badge.max, badge.probability], [3, 3, null]);
+  equal(badge.matches.map(match => match.probability), [null, null, null]);
 });
 
 function badgeAt(badges, x, y) {
@@ -320,7 +334,9 @@ test("a staged tile uses the held copy once across the whole board", () => {
   const stagedRoad = badgeAt(staged, 1, 0);
   equal([stagedRoad.min, stagedRoad.max, stagedRoad.probability],
     [liveRoad.min - 1, liveRoad.max - 1, liveRoad.probability]);
+  equal(liveRoad.matches.find(match => match.code === "D").probability, [0, 0]);
   equal(stagedRoad.matches.some(match => match.code === "D"), false);
+  equal(stagedRoad.matches, liveRoad.matches.filter(match => match.code !== "D"));
   const east = badgeAt(staged, 1, -1);
   equal([east.min, east.max, east.probability, east.matches.some(match => match.code === "D")],
     [6, 6, [1, 1], false]);

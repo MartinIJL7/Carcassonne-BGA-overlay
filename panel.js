@@ -151,17 +151,27 @@ function showMatchingTiles() {
   fitEmpty.hidden = matches.length > 0;
   const entries = matches.map(match => ({ ...match, tile: tilesByCode.get(match.code) }));
   entries.sort((a, b) => a.tile.name.localeCompare(b.tile.name, "en"));
-  fitList.replaceChildren(...entries.map(({ tile, min, max, turns }) => {
+  fitList.replaceChildren(...entries.map(({ tile, min, max, turns, probability }) => {
     const item = document.createElement("li");
     item.className = "fit-tile";
     const image = tileImage(tile);
     image.style.transform = `rotate(${turns * 90}deg)`;
     const name = document.createElement("span");
     name.textContent = tile.name;
+    const stats = document.createElement("div");
+    stats.className = "fit-stats";
     const copies = document.createElement("span");
     copies.className = "fit-copies";
     copies.textContent = `${formatRange(min, max)} ${min === 1 && max === 1 ? "copy" : "copies"}`;
-    item.append(image, name, copies);
+    stats.append(copies);
+    const odds = formatDrawOdds(probability);
+    if (odds) {
+      const drawChance = document.createElement("span");
+      drawChance.className = "fit-odds";
+      drawChance.textContent = `${odds} to draw`;
+      stats.append(drawChance);
+    }
+    item.append(image, name, stats);
     return item;
   }));
   breakdown.hidden = true;

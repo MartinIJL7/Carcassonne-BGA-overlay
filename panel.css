@@ -66,7 +66,15 @@ header p { color: #526457; margin: 5px 0 0; }
   border-bottom: 1px solid #d6dacb;
 }
 .fit-tile .tile-art { width: 43px; height: 43px; border-radius: 5px; }
-.fit-copies { font-size: 0.85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fit-stats {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.fit-odds { color: #475b50; }
 
 table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 thead { color: #435c4b; font-size: 0.82rem; }
