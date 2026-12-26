@@ -51,6 +51,13 @@ function discard(tile = "") {
   return `<div class="log_replayable">Player cannot play and discards ${tile}</div>`;
 }
 
+function placementLog(art, name = "MartinIJL", color = "#008000", action = "places a tile") {
+  return `<div class="log_replayable"><div class="roundedbox">
+    <span class="playername"><span class="playername" style="color:${color}">${name}</span></span>
+    ${action} <div class="tile_in_log">${art}</div>
+  </div></div>`;
+}
+
 test("the base catalog covers 72 copies in 19 terrain groups", () => {
   equal([tileTotal, tileById.size, tiles.length, tileById.get(36).code], [72, 72, 19, "D"]);
 });
@@ -496,6 +503,74 @@ test("a visible trial in another map layer can use a sprite that represents a us
   const conflicting = readBgaSnapshot();
   equal(conflicting.board.preview.artwork, { id: 6 });
   equal(analyzed(conflicting).some(badge => badge.preview), false);
+});
+
+test("ownership uses exact second-edition placement entries from the current log", () => {
+  const placement = placementLog(sprite("93.33333333333333% 11.11111111111111%"));
+  const conflict = sprite("86.6667% 11.1111%");
+  renderTable({
+    deck: 63,
+    placed: [36, 31, 30, 23, 22, 66, 62, 64],
+    logs: placement + placement +
+      placementLog(conflict) + placementLog(conflict, "Opponent", "#ad2328") + placementLog(conflict) +
+      placementLog(sprite("40% 11.1111%"), "Opponent", "#ad2328") +
+      placementLog(sprite("45.4545% 0%", "classic")) +
+      placementLog(sprite("6.6667% 44.4444%"), "MartinIJL", "#008000", "cannot play and discards") +
+      placementLog(sprite("20% 22.2222%")) +
+      placementLog(sprite("86.6667% 33.3333%", "hidden")) +
+      placementLog(sprite("100% 11.1111%")),
+    upcoming: placementLog(sprite("100% 33.3333%"))
+  });
+  [...fixture.querySelectorAll(".bdtile")].forEach((tile, x) => {
+    tile.insertAdjacentHTML("beforeend", `<div id="place_${x}x0"></div>`);
+  });
+  equal(readBgaSnapshot().board.tileOwners, [
+    { id: 31, x: 1, y: 0, color: "rgb(0, 128, 0)" },
+    { id: 23, x: 3, y: 0, color: "rgb(173, 35, 40)" }
+  ]);
+});
+
+test("ownership dots follow the board and replay steps even when there are no fit badges", () => {
+  fixture.innerHTML = `
+    <div class="bgagame-carcassonne">
+      <div id="map_container" style="position:relative;width:625px;height:370px;transform-origin:top left">
+        <div id="tile_36" class="bdtile" style="position:absolute;left:0;top:0;width:89px;height:89px">
+          <div class="tile_art second_edition"></div><div id="place_0x0"></div>
+        </div>
+        <div id="tile_31" class="bdtile" style="position:absolute;left:445px;top:0;width:89px;height:89px">
+          <div class="tile_art second_edition" style="background-position:93.3333% 11.1111%;transform:rotate(270deg)"></div>
+          <div id="place_5x0"></div>
+        </div>
+      </div>
+      <div id="logs">${placementLog('<div class="tile_art second_edition" style="background-position:93.33333333333333% 11.11111111111111%;transform:rotate(270deg)"></div>')}</div>
+    </div>`;
+  const tile = fixture.querySelector("#tile_31");
+  const paint = () => {
+    const { placed, tileOwners } = readBgaSnapshot().board;
+    return paintBgaBadges(readBgaGrid(document, placed), [], undefined, tileOwners);
+  };
+  const dots = () => [...fixture.querySelectorAll("[data-carcassonne-tile-owner]")];
+  equal(paint(), true);
+  paint();
+  equal(dots().map(dot => [dot.dataset.carcassonneTileOwner, dot.style.backgroundColor]), [["31", "rgb(0, 128, 0)"]]);
+  const checkCorner = () => {
+    const dot = dots()[0].getBoundingClientRect();
+    const { x, y, width, height } = tile.getBoundingClientRect();
+    const centerX = dot.x + dot.width / 2;
+    const centerY = dot.y + dot.height / 2;
+    equal([Math.round(100 * (centerX - x) / width), Math.round(100 * (centerY - y) / height)], [86, 86]);
+    equal(tile.contains(document.elementFromPoint(centerX, centerY)), true);
+  };
+  checkCorner();
+  tile.parentElement.style.transform = "translate(10px, 30px) scale(.8)";
+  checkCorner();
+
+  tile.style.display = "none";
+  equal([paint(), dots().length], [false, 0]);
+  tile.style.display = "";
+  equal([paint(), dots().length], [true, 1]);
+  clearBgaBadges();
+  equal(dots().length, 0);
 });
 
 test("board badges stay visible over hidden and missing squares and keep native highlights clickable", () => {

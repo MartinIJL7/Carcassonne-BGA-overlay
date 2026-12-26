@@ -1,4 +1,5 @@
 const bgaFitBadges = new Map();
+const bgaTileOwnerDots = new Map();
 let bgaBadgeLayer;
 let bgaBadgeTimeout;
 let bgaBadgeEvents;
@@ -11,6 +12,7 @@ function clearBgaBadges() {
   bgaBadgeLayer = null;
   inspectBgaSquare = null;
   bgaFitBadges.clear();
+  bgaTileOwnerDots.clear();
 }
 
 function fitPercent(value) {
@@ -91,8 +93,42 @@ function listenForBadgeClicks(game) {
   }, options);
 }
 
-function paintBgaBadges(grid, badges, inspect) {
-  if (!grid || !badges.length) {
+function paintBgaTileOwnerDots(grid, tileOwners) {
+  const { originX, originY, stepX, stepY } = grid;
+  const active = new Set();
+  for (const { id, x, y, color } of tileOwners) {
+    active.add(id);
+    let dot = bgaTileOwnerDots.get(id);
+    if (!dot) {
+      dot = bgaBadgeLayer.ownerDocument.createElement("span");
+      dot.dataset.carcassonneTileOwner = id;
+      Object.assign(dot.style, {
+        position: "absolute",
+        width: "9px",
+        height: "9px",
+        transform: "translate(-50%, -50%)",
+        border: "1.5px solid white",
+        borderRadius: "50%",
+        boxShadow: "0 0 0 1px #0009",
+        pointerEvents: "none"
+      });
+      bgaBadgeLayer.appendChild(dot);
+      bgaTileOwnerDots.set(id, dot);
+    }
+    dot.style.left = `${originX + (x + 0.36) * stepX}px`;
+    dot.style.top = `${originY + (y + 0.36) * stepY}px`;
+    dot.style.backgroundColor = color;
+  }
+
+  for (const [id, dot] of bgaTileOwnerDots) {
+    if (active.has(id)) continue;
+    dot.remove();
+    bgaTileOwnerDots.delete(id);
+  }
+}
+
+function paintBgaBadges(grid, badges, inspect, tileOwners = []) {
+  if (!grid || (!badges.length && !tileOwners.length)) {
     clearBgaBadges();
     return false;
   }
@@ -175,6 +211,7 @@ function paintBgaBadges(grid, badges, inspect) {
     bgaFitBadges.delete(square);
   }
 
+  paintBgaTileOwnerDots(grid, tileOwners);
   clearTimeout(bgaBadgeTimeout);
   // The side panel renews the lease while open. Closing or switching tabs stops renewals.
   bgaBadgeTimeout = setTimeout(clearBgaBadges, 2400);

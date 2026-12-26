@@ -14,6 +14,8 @@ While the side panel is open, every empty square that shares an edge with a laid
 
 Shift-click a fit count to inspect that square in the sidebar. The list shows the remaining copies of each matching type and turns its thumbnail to a fitting orientation. **All tiles** returns to the full counter.
 
+On tables and replays with second-edition artwork, a colored dot identifies who placed each tile that can be matched to the English placement log.
+
 When you select a position for your tile, amber badges with dashed borders show the fit counts and draw odds across the board as if that tile were already placed. This works before confirming your own placement and while trying a placement on an opponent’s turn. Shift-click an amber badge to see the preview matches.
 
 After updating the project files, click **Reload** on the extension card in `chrome://extensions`, then refresh the BGA tab.

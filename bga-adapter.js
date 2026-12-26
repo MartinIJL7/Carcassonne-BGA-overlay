@@ -83,6 +83,34 @@ const readBgaSnapshot = (() => {
       .map(entry => visibleSprite(entry.querySelector(".tile_art")) ?? {});
   }
 
+  function readTileOwners(game, placed) {
+    const owners = new Map();
+    for (const art of game.querySelectorAll("#logs .roundedbox .tile_in_log .tile_art.second_edition")) {
+      const { id } = visibleSprite(art) ?? {};
+      if (id == null || id === 36) continue;
+
+      const entry = art.closest(".roundedbox");
+      if (!/\bplaces a tile\b/i.test(entry.innerText)) continue;
+      const player = entry.querySelector(".playername[style]");
+      const name = player?.textContent.trim();
+      const color = player?.style.color;
+      if (!name || !color) continue;
+
+      const previous = owners.get(id);
+      if (previous === undefined) {
+        owners.set(id, { name, color });
+      } else if (previous && (previous.name !== name || previous.color !== color)) {
+        // A replay can repeat a log entry. Conflicting entries leave the tile unmarked.
+        owners.set(id, null);
+      }
+    }
+
+    return placed.flatMap(({ id, x, y }) => {
+      const owner = owners.get(id);
+      return owner ? [{ id, x, y, color: owner.color }] : [];
+    });
+  }
+
   function coordinates(element) {
     const position = /^place_(-?\d+)x(-?\d+)$/.exec(element?.id ?? "");
     return position && { x: Number(position[1]), y: Number(position[2]) };
@@ -249,9 +277,10 @@ const readBgaSnapshot = (() => {
     const preview = readPreview(game, positioned, revealedIds);
     const hands = readHands(game, placed, preview, tableId);
     if (hands.players.some(player => player.count > 1)) return { state: "unsupported" };
+    const tileOwners = readTileOwners(game, positioned);
     return {
       state: "ready", tableId, placed, discards,
-      board: { placed: positioned, pile, preview, ...hands }
+      board: { placed: positioned, pile, preview, tileOwners, ...hands }
     };
   }
 
@@ -289,7 +318,7 @@ const readBgaSnapshot = (() => {
           tableId: snapshot.tableId, revision: message.revision
         }).catch(() => {});
       };
-      reply(paintBgaBadges(grid, message.badges, inspect));
+      reply(paintBgaBadges(grid, message.badges, inspect, snapshot.board.tileOwners));
     } else {
       clearBgaBadges();
       reply(false);
