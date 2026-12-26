@@ -13,54 +13,65 @@
     <header>
       <h1>Tile Counter <small id="extension-version"></small></h1>
       <p>Carcassonne</p>
+      <button id="open-fields" class="panel-button" type="button" aria-controls="fields-page">Fields</button>
     </header>
-    <section class="summary" aria-label="Tile totals" hidden>
-      <div>
-        <span>In deck</span><strong id="deck">—</strong>
-        <small>Includes tiles in hand</small>
+    <div id="counter-page">
+      <section class="summary" aria-label="Tile totals" hidden>
+        <div>
+          <span>In deck</span><strong id="deck">—</strong>
+          <small>Includes tiles in hand</small>
+        </div>
+        <div><span>On table</span><strong id="on-table">—</strong></div>
+      </section>
+      <p id="status" role="status">Open a Carcassonne table or replay on Board Game Arena.</p>
+      <section id="board-analysis" aria-labelledby="score-heading" hidden>
+        <div id="feature-details" role="status" aria-atomic="true"></div>
+        <h2 id="score-heading">Projected scores</h2>
+        <table id="score-table" aria-labelledby="score-heading" hidden>
+          <thead>
+            <tr>
+              <th scope="col">Player</th>
+              <th scope="col">BGA</th>
+              <th scope="col" id="score-now-heading">End now</th>
+              <th scope="col" id="score-preview-heading" hidden>With tile</th>
+            </tr>
+          </thead>
+          <tbody id="score-rows"></tbody>
+        </table>
+        <p id="score-status" class="feature-hint" role="status" hidden></p>
+      </section>
+      <p id="board-legend" hidden>
+        Board badges show fitting copies and future draw odds. Shift-click a fit count to see the tiles.
+        <span id="preview-legend" hidden>Placement preview</span>
+      </p>
+      <section id="fit-details" aria-labelledby="fit-heading" hidden>
+        <div class="fit-header">
+          <h2 id="fit-heading"></h2>
+          <button id="all-tiles" type="button">All tiles</button>
+        </div>
+        <p id="fit-empty" hidden>No remaining tiles fit this square.</p>
+        <ul id="fit-list" aria-label="Fitting tile types, remaining copies, and draw odds"></ul>
+      </section>
+      <section id="breakdown" aria-label="Counts by tile type" tabindex="-1" hidden>
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Tile type</th>
+              <th scope="col"><button type="button" data-sort="in-deck">In deck</button></th>
+              <th scope="col"><button type="button" data-sort="on-table">On table</button></th>
+            </tr>
+          </thead>
+          <tbody id="tile-rows"></tbody>
+        </table>
+      </section>
+    </div>
+    <section id="fields-page" aria-labelledby="fields-heading" hidden>
+      <div class="fields-header">
+        <h2 id="fields-heading" tabindex="-1">Fields</h2>
+        <button id="close-fields" class="panel-button" type="button">Back to counter</button>
       </div>
-      <div><span>On table</span><strong id="on-table">—</strong></div>
-    </section>
-    <p id="status" role="status">Open a Carcassonne table or replay on Board Game Arena.</p>
-    <section id="board-analysis" aria-labelledby="score-heading" hidden>
-      <div id="feature-details" role="status" aria-atomic="true"></div>
-      <h2 id="score-heading">Projected scores</h2>
-      <table id="score-table" aria-labelledby="score-heading" hidden>
-        <thead>
-          <tr>
-            <th scope="col">Player</th>
-            <th scope="col">BGA</th>
-            <th scope="col" id="score-now-heading">End now</th>
-            <th scope="col" id="score-preview-heading" hidden>With tile</th>
-          </tr>
-        </thead>
-        <tbody id="score-rows"></tbody>
-      </table>
-      <p id="score-status" class="feature-hint" role="status" hidden></p>
-    </section>
-    <p id="board-legend" hidden>
-      Board badges show fitting copies and future draw odds. Shift-click a fit count to see the tiles.
-      <span id="preview-legend" hidden>Placement preview</span>
-    </p>
-    <section id="fit-details" aria-labelledby="fit-heading" hidden>
-      <div class="fit-header">
-        <h2 id="fit-heading"></h2>
-        <button id="all-tiles" type="button">All tiles</button>
-      </div>
-      <p id="fit-empty" hidden>No remaining tiles fit this square.</p>
-      <ul id="fit-list" aria-label="Fitting tile types, remaining copies, and draw odds"></ul>
-    </section>
-    <section id="breakdown" aria-label="Counts by tile type" tabindex="-1" hidden>
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">Tile type</th>
-            <th scope="col"><button type="button" data-sort="in-deck">In deck</button></th>
-            <th scope="col"><button type="button" data-sort="on-table">On table</button></th>
-          </tr>
-        </thead>
-        <tbody id="tile-rows"></tbody>
-      </table>
+      <p class="feature-hint" id="fields-status" role="status" hidden></p>
+      <ul id="fields-list"></ul>
     </section>
   </main>
 </body>

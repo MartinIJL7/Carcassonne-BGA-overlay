@@ -65,16 +65,16 @@ function featureValues(feature, board, bySegment) {
     feature.complete = occupied === 9;
     return occupied;
   }
-  const completed = new Set();
+  const adjacentCities = new Set();
   for (const { tile: { x, y }, cities } of segments) {
     for (const id of cities) {
-      const city = bySegment.get(segmentKey(x, y, id));
-      if (city.open === 0) completed.add(city);
+      adjacentCities.add(bySegment.get(segmentKey(x, y, id)));
     }
   }
-  feature.completedCities = completed.size;
+  feature.completedCities = [...adjacentCities].filter(city => city.open === 0).length;
+  feature.unfinishedCities = adjacentCities.size - feature.completedCities;
   feature.complete = false;
-  return completed.size * 3;
+  return feature.completedCities * 3;
 }
 
 function meepleCandidates(meeple, tile, { features, bySegment }) {

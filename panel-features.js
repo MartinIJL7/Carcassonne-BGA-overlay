@@ -9,6 +9,9 @@ const meepleColors = new Map([
 const playerNames = new Intl.ListFormat("en");
 const boardAnalysis = document.getElementById("board-analysis");
 const details = document.getElementById("feature-details");
+const fieldsPage = document.getElementById("fields-page");
+const fieldsList = document.getElementById("fields-list");
+const fieldsStatus = document.getElementById("fields-status");
 const scoreTable = document.getElementById("score-table");
 const scoreRows = document.getElementById("score-rows");
 const scoreStatus = document.getElementById("score-status");
@@ -26,6 +29,12 @@ function colorDot(color) {
   dot.style.backgroundColor = color;
   dot.setAttribute("aria-hidden", "true");
   return dot;
+}
+
+function appendMeepleCount(container, player, count) {
+  const dot = colorDot(player.color);
+  const color = meepleColors.get(dot.style.backgroundColor);
+  container.append(dot, color ? `${count} ${color}` : `${player.name} × ${count}`);
 }
 
 function renderScores() {
@@ -68,6 +77,17 @@ function detailRow(list, label, value) {
   list.append(term, detail);
 }
 
+function describeClaim(feature) {
+  const known = feature.controlKnown && view.phase !== "waiting";
+  const claimed = feature.counts.size > 0 && view.phase !== "waiting";
+  return { known, claimed, label: claimed ? "Claimed" : known ? "Unclaimed" : "Claim status unavailable" };
+}
+
+function featureValueText(feature, known) {
+  const points = `${feature.points} ${feature.points === 1 ? "point" : "points"}`;
+  return known && feature.controllers.length > 1 ? `${points} each` : points;
+}
+
 function renderFeatureDetails() {
   const feature = view?.analysis?.bySegment.get(selectedSegment);
   if (!feature) {
@@ -75,8 +95,7 @@ function renderFeatureDetails() {
     return;
   }
 
-  const known = feature.controlKnown && view.phase !== "waiting";
-  const claimed = feature.counts.size > 0 && view.phase !== "waiting";
+  const { known, claimed, label } = describeClaim(feature);
   const card = document.createElement("article");
   card.className = "feature-card";
   const heading = document.createElement("div");
@@ -85,7 +104,7 @@ function renderFeatureDetails() {
   name.textContent = kinds[feature.kind];
   const claim = document.createElement("span");
   claim.className = "feature-claim";
-  claim.textContent = claimed ? "Claimed" : known ? "Unclaimed" : "Claim status unavailable";
+  claim.textContent = label;
   heading.append(name, claim);
   card.append(heading);
 
@@ -113,11 +132,8 @@ function renderFeatureDetails() {
     pieces.className = "feature-meeples";
     const playerById = new Map(view.players.map(player => [player.id, player]));
     for (const [id, count] of feature.counts) {
-      const player = playerById.get(id);
       const group = document.createElement("li");
-      const dot = colorDot(player.color);
-      const color = meepleColors.get(dot.style.backgroundColor);
-      group.append(dot, color ? `${count} ${color}` : `${player.name} × ${count}`);
+      appendMeepleCount(group, playerById.get(id), count);
       pieces.append(group);
     }
     const owners = feature.controllers.map(id => playerById.get(id).name);
@@ -126,12 +142,99 @@ function renderFeatureDetails() {
     detailRow(rows, "Control", known ? control : "Unavailable");
   }
   if (feature.kind === "field" || !feature.complete) {
-    const points = `${feature.points} ${feature.points === 1 ? "point" : "points"}`;
-    const perPlayer = known && feature.controllers.length > 1 ? " each" : "";
-    detailRow(rows, "End-game value", points + perPlayer);
+    detailRow(rows, "End-game value", featureValueText(feature, known));
   }
   card.append(rows);
   details.replaceChildren(card);
+}
+
+function updateFieldSelection() {
+  if (fieldsPage.hidden) return;
+  const bySegment = view?.analysis?.bySegment;
+  const selected = bySegment?.get(selectedSegment);
+  for (const row of fieldsList.querySelectorAll("[data-field-segment]")) {
+    row.setAttribute("aria-pressed", Boolean(selected && bySegment.get(row.dataset.fieldSegment) === selected));
+  }
+}
+
+export function renderFieldList() {
+  if (fieldsPage.hidden) return;
+  const fields = (view?.analysis?.features ?? []).filter(feature => feature.kind === "field");
+  const status = !view ? "Open a Carcassonne table or replay to see its fields." :
+    !view.analysis ? "Waiting for BGA’s board to sync." :
+      !fields.length ? "There are no fields on the board yet." : view.preview ? "With staged tile" : "";
+  fieldsStatus.textContent = status;
+  fieldsStatus.hidden = !status;
+  const focused = document.activeElement?.dataset.fieldSegment;
+  const playerById = new Map((view?.players ?? []).map(player => [player.id, player]));
+  const startingSquares = new Map();
+  const entries = fields.map(feature => {
+    const anchor = feature.segments[0];
+    const square = `${anchor.tile.x}, ${anchor.tile.y}`;
+    startingSquares.set(square, (startingSquares.get(square) ?? 0) + 1);
+    return { feature, anchor, square, ...describeClaim(feature) };
+  });
+  const rank = ({ claimed, known }) => claimed ? 0 : known ? 1 : 2;
+  entries.sort((a, b) => rank(a) - rank(b) || b.feature.points - a.feature.points);
+
+  let restoreFocus;
+  fieldsList.replaceChildren(...entries.map(({ feature, anchor, square, known, claimed, label }) => {
+    const item = document.createElement("li");
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "field-row";
+    row.dataset.fieldSegment = anchor.key;
+    if (focused === anchor.key) restoreFocus = row;
+
+    const heading = document.createElement("span");
+    heading.className = "field-row-heading";
+    const name = document.createElement("strong");
+    const number = startingSquares.get(square) > 1 ? ` ${Number(anchor.id.slice(1)) + 1}` : "";
+    name.textContent = `Field${number} at (${square})`;
+    const value = document.createElement("span");
+    value.className = "field-row-value";
+    value.textContent = featureValueText(feature, known);
+    heading.append(name, value);
+
+    const control = document.createElement("span");
+    control.className = "field-row-control";
+    control.textContent = label;
+    if (!claimed && known) control.append(" · 0 meeples");
+    if (claimed && !known) control.append(" · Control unavailable");
+    if (claimed && known) {
+      control.append(feature.controllers.length > 1 ? " · Tied between " : " · ");
+      for (const [index, id] of feature.controllers.entries()) {
+        if (index) control.append(index === feature.controllers.length - 1 ? " and " : ", ");
+        const player = playerById.get(id);
+        const name = document.createElement("span");
+        name.append(colorDot(player.color), player.name);
+        control.append(name);
+      }
+    }
+
+    const cities = document.createElement("span");
+    cities.className = "field-row-cities";
+    const finished = `${feature.completedCities} completed ${feature.completedCities === 1 ? "city" : "cities"}`;
+    const unfinished = `${feature.unfinishedCities} unfinished ${feature.unfinishedCities === 1 ? "city" : "cities"}`;
+    cities.textContent = `${finished} · ${unfinished}`;
+    row.append(heading, control);
+    if (claimed) {
+      const meeples = document.createElement("span");
+      meeples.className = "field-row-meeples";
+      meeples.textContent = known ? "Meeples" : "Known meeples";
+      for (const [id, count] of feature.counts) {
+        const entry = document.createElement("span");
+        appendMeepleCount(entry, playerById.get(id), count);
+        meeples.append(" · ", entry);
+      }
+      row.append(meeples);
+    }
+    row.append(cities);
+    item.append(row);
+    return item;
+  }));
+  updateFieldSelection();
+  restoreFocus?.focus({ preventScroll: true });
 }
 
 export function toggleFeature(segment) {
@@ -140,6 +243,7 @@ export function toggleFeature(segment) {
   if (!clicked || !kinds[clicked.kind]) return false;
   selectedSegment = connected.get(selectedSegment) === clicked ? null : segment;
   renderFeatureDetails();
+  updateFieldSelection();
   return true;
 }
 
@@ -168,6 +272,7 @@ export function renderFeatures(next) {
   const nextAnchor = view?.analysis?.bySegment.get(selectedSegment)?.segments.find(segment => segment.key === selectedSegment);
   if (!nextAnchor || (previous?.tile.staged && nextAnchor.tile.id !== previous.tile.id)) selectedSegment = null;
   renderFeatureDetails();
+  renderFieldList();
 }
 
 export function featureOverlay() {

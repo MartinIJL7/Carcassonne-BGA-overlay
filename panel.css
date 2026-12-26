@@ -16,6 +16,7 @@ h1 { margin: 0; font: 700 31px/1.08 Georgia, serif; color: #203d32; }
   white-space: nowrap;
 }
 header p { color: #526457; margin: 5px 0 0; }
+#open-fields { margin-top: 8px; }
 
 .summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .summary > div {
@@ -72,7 +73,7 @@ header p { color: #526457; margin: 5px 0 0; }
 }
 .fit-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-block: 12px 4px; }
 .fit-header h2 { margin: 0; font-size: 1.05rem; }
-.fit-header button {
+.panel-button, .fit-header button {
   border: 1px solid #ccd9cb;
   border-radius: 5px;
   padding: 3px 8px;
@@ -82,7 +83,30 @@ header p { color: #526457; margin: 5px 0 0; }
   cursor: pointer;
   white-space: nowrap;
 }
-.fit-header button:hover { background: #dce8d7; }
+.panel-button:hover, .fit-header button:hover { background: #dce8d7; }
+.fields-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.fields-header h2 { margin: 0; font: 700 24px/1.1 Georgia, serif; color: #203d32; }
+#fields-list { display: grid; gap: 7px; margin: 8px 0 0; padding: 0; list-style: none; }
+.field-row {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #ccd9cb;
+  border-radius: 7px;
+  background: #f9f8ef;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.field-row:hover { background: #e6eee0; }
+.field-row[aria-pressed="true"] { background: #e6eee0; border-color: #497564; }
+.field-row:focus-visible { outline: 2px solid #3b5547; outline-offset: 2px; }
+.field-row-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 8px; }
+.field-row-value { font-weight: 650; color: #203d32; font-variant-numeric: tabular-nums; }
+.field-row-control, .field-row-meeples, .field-row-cities { color: #475b50; font-size: 0.85rem; overflow-wrap: anywhere; }
+.field-row-control > span, .field-row-meeples > span { display: inline-block; }
 #fit-list { margin: 0; padding: 0; list-style: none; }
 .fit-tile {
   display: grid;

@@ -4,7 +4,7 @@ import { tileImage } from "./diagrams.js";
 import { analyzePlacement, placementState } from "./placement.js";
 import { sortTileRows } from "./sorting.js";
 import { analyzeFeatureView } from "./features.js";
-import { featureOverlay, renderFeatures, toggleFeature } from "./panel-features.js";
+import { featureOverlay, renderFieldList, renderFeatures, toggleFeature } from "./panel-features.js";
 
 const version = globalThis.chrome?.runtime?.getManifest?.().version;
 if (version) document.getElementById("extension-version").textContent = `v${version}`;
@@ -21,6 +21,11 @@ const fitEmpty = document.getElementById("fit-empty");
 const fitList = document.getElementById("fit-list");
 const deckTotal = document.getElementById("deck");
 const tableTotal = document.getElementById("on-table");
+const counterPage = document.getElementById("counter-page");
+const fieldsPage = document.getElementById("fields-page");
+const fieldsHeading = document.getElementById("fields-heading");
+const openFields = document.getElementById("open-fields");
+const fieldsList = document.getElementById("fields-list");
 const sortButtons = [...document.querySelectorAll("[data-sort]")];
 const rowControls = new Map();
 const tilesByCode = new Map(tiles.map(tile => [tile.code, tile]));
@@ -181,6 +186,25 @@ function showMatchingTiles() {
   fitDetails.hidden = false;
 }
 
+function showFields(show) {
+  fieldsPage.hidden = !show;
+  counterPage.hidden = show;
+  openFields.hidden = show;
+  if (show) {
+    renderFieldList();
+    fieldsHeading.focus();
+  } else {
+    openFields.focus();
+  }
+}
+
+openFields.addEventListener("click", () => showFields(true));
+document.getElementById("close-fields").addEventListener("click", () => showFields(false));
+fieldsList.addEventListener("click", event => {
+  const row = event.target.closest("button[data-field-segment]");
+  if (row && toggleFeature(row.dataset.fieldSegment)) sendBadges();
+});
+
 globalThis.chrome?.runtime?.onMessage?.addListener((message, sender) => {
   if (document.hidden ||
       sender.id !== chrome.runtime.id || sender.tab?.id !== badgeTab ||
@@ -192,6 +216,7 @@ globalThis.chrome?.runtime?.onMessage?.addListener((message, sender) => {
   if (message.type !== "inspect-carcassonne-square") return;
   const square = `${message.x},${message.y}`;
   if (!fitsBySquare.has(square)) return;
+  if (!fieldsPage.hidden) showFields(false);
   selectedSquare = square;
   showMatchingTiles();
 });

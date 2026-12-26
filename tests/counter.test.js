@@ -112,10 +112,17 @@ test("fields count two distinct completed cities once each and award the full va
   const analysis = analyzeFeatures(placed, farmers, scoringPlayers);
   const field = analysis.bySegment.get(segmentKey(0, 0, "f0"));
   equal(field, analysis.bySegment.get(segmentKey(2, -1, "f0")));
-  equal([field.completedCities, field.points, field.controllers], [2, 6, ["10", "20"]]);
+  equal([field.completedCities, field.unfinishedCities, field.points, field.controllers], [2, 1, 6, ["10", "20"]]);
   equal([...projectedScores(analysis, scoringPlayers, "playing")], [["10", 17], ["20", 24]]);
   const majority = analyzeFeatures(placed, [...farmers, meeple("red2", "10", 2, -1, "f0")], scoringPlayers);
   equal([...projectedScores(majority, scoringPlayers, "playing")], [["10", 17], ["20", 18]]);
+});
+
+test("a field counts a connected unfinished city only once across multiple borders", () => {
+  const placed = [point(22, 0, 0, 1), point(4, 1, 0), point(62, 0, 1), point(63, 1, 1)];
+  const analysis = analyzeFeatures(placed, [], scoringPlayers);
+  const field = analysis.bySegment.get(segmentKey(0, 1, "f0"));
+  equal([field.completedCities, field.unfinishedCities, field.points], [0, 1, 0]);
 });
 
 test("a farmer can be matched to the only possible field without a usable spot coordinate", () => {
