@@ -10,6 +10,11 @@ body { margin: 0; }
 main { max-width: 46rem; margin-inline: auto; padding: 18px 14px 26px; }
 header { border-bottom: 1px solid #d6dacb; padding: 2px 0 14px; margin-bottom: 14px; }
 h1 { margin: 0; font: 700 31px/1.08 Georgia, serif; color: #203d32; }
+#extension-version {
+  color: #526457;
+  font: 600 0.85rem system-ui, sans-serif;
+  white-space: nowrap;
+}
 header p { color: #526457; margin: 5px 0 0; }
 
 .summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

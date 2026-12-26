@@ -4,6 +4,9 @@ import { tileImage } from "./diagrams.js";
 import { analyzePlacement } from "./placement.js";
 import { sortTileRows } from "./sorting.js";
 
+const version = globalThis.chrome?.runtime?.getManifest?.().version;
+if (version) document.getElementById("extension-version").textContent = `v${version}`;
+
 const summary = document.querySelector(".summary");
 const breakdown = document.getElementById("breakdown");
 const rows = document.getElementById("tile-rows");
