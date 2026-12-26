@@ -157,8 +157,18 @@ export function projectedScores(analysis, players, phase) {
   return scores;
 }
 
+export function previewScoreGap(scores, previewScores, viewer) {
+  if (scores?.size !== 2 || previewScores?.size !== 2) return null;
+  const [first, second] = scores.keys();
+  if (!previewScores.has(first) || !previewScores.has(second)) return null;
+  const [player, opponent] = viewer === second ? [second, first] : [first, second];
+  const before = scores.get(player) - scores.get(opponent);
+  const after = previewScores.get(player) - previewScores.get(opponent);
+  return { player, isViewer: player === viewer, after, change: after - before };
+}
+
 export function analyzeFeatureView(snapshot, placement) {
-  const { placed, preview, featureState } = snapshot.board;
+  const { placed, preview, featureState, viewer } = snapshot.board;
   if (!placement || placed.some(tile => !Number.isInteger(tile.turns))) return null;
   const { players, meeples, phase } = featureState ?? {};
   const confirmed = analyzeFeatures(placed, meeples, players);
@@ -175,5 +185,6 @@ export function analyzeFeatureView(snapshot, placement) {
   const projected = possibilities.map(analysis => scores ? projectedScores(analysis, players, "pending") : null);
   const previewScores = projected[0] && projected.every(result => result &&
     [...result].every(([id, value]) => value === projected[0].get(id))) ? projected[0] : null;
-  return { analysis: possibilities[0] ?? confirmed, players, scores, preview: true, previewScores, phase };
+  const gap = previewScoreGap(scores, previewScores, viewer);
+  return { analysis: possibilities[0] ?? confirmed, players, scores, preview: true, previewScores, phase, gap };
 }

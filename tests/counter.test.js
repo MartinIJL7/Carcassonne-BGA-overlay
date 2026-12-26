@@ -5,7 +5,7 @@ import { analyzePlacement, chanceOfFit, futureDraws, placementState } from "../p
 import { sortTileRows } from "../sorting.js";
 import { featureVariants, tileFeatures } from "../feature-catalog.js";
 import { featureAt, featurePath } from "../feature-geometry.js";
-import { analyzeFeatures, analyzeFeatureView, projectedScores, segmentKey } from "../features.js";
+import { analyzeFeatures, analyzeFeatureView, previewScoreGap, projectedScores, segmentKey } from "../features.js";
 
 const result = document.getElementById("result");
 const fixture = document.getElementById("fixture");
@@ -183,9 +183,19 @@ test("city shields and monastery neighbors score at their applicable end-game va
   equal([...projectedScores(unfinished, scoringPlayers, "playing")], [["10", 14], ["20", 21]]);
 });
 
+test("the preview gap worsens when the tile gives the opponent more points", () => {
+  const scores = new Map([["10", 56], ["20", 53]]);
+  const withTile = new Map([["10", 62], ["20", 63]]);
+  equal(previewScoreGap(scores, withTile, "10"), { player: "10", isViewer: true, after: -1, change: -4 });
+  equal(previewScoreGap(scores, withTile, "20"), { player: "20", isViewer: true, after: 1, change: 4 });
+  equal(previewScoreGap(scores, withTile, null), { player: "10", isViewer: false, after: -1, change: -4 });
+  equal(previewScoreGap(scores, null, "10"), null);
+  equal(previewScoreGap(new Map([...scores, ["30", 52]]), withTile, "10"), null);
+});
+
 test("a valid staged tile can close a city and raise farm points without changing current BGA scores", () => {
   const snapshot = { placed: [36], discards: [], board: {
-    placed: [point(36, 0, 0)], pile: 69, players: [], preview: { x: 0, y: -1, turns: 2, tile: { id: 22 } },
+    placed: [point(36, 0, 0)], pile: 69, players: [], viewer: "10", preview: { x: 0, y: -1, turns: 2, tile: { id: 22 } },
     featureState: { players: scoringPlayers, phase: "playing", meeples: [
       meeple("red", "10", 0, 0, "c0"), meeple("blue", "20", 0, 0, "f0")
     ] }
@@ -193,9 +203,10 @@ test("a valid staged tile can close a city and raise farm points without changin
   const view = () => analyzeFeatureView(snapshot, placementState(snapshot, countTiles(snapshot)));
   equal([...view().scores], [["10", 12], ["20", 18]]);
   equal([...view().previewScores], [["10", 15], ["20", 21]]);
+  equal(view().gap, { player: "10", isViewer: true, after: -6, change: 0 });
   equal(view().analysis.bySegment.get(segmentKey(0, 0, "f0")).completedCities, 1);
   snapshot.board.preview.tile = { typeId: 4 };
-  equal([view().preview, view().previewScores], [true, null]);
+  equal([view().preview, view().previewScores, view().gap], [true, null, null]);
   snapshot.board.preview.tile.variantId = 7;
   equal([...view().previewScores], [["10", 14], ["20", 18]]);
   snapshot.board.preview.turns = 0;

@@ -22,6 +22,8 @@ Shift-click a city, road, field, or monastery to highlight it and see its meeple
 
 Open **Fields** to see each connected field’s claim status, controllers, meeple counts by color, completed and unfinished city counts, and end-game value. Click a field in the list to highlight it on the board. Only completed cities contribute field points.
 
+In two-player games, the gap below **With tile** shows who is ahead after the staged placement and how much the gap improves or worsens compared with **End now**.
+
 After updating the project files, click **Reload** on the extension card in `chrome://extensions`, then refresh the BGA tab.
 
 ## Check the extension

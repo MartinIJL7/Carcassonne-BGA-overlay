@@ -18,6 +18,7 @@ const scoreStatus = document.getElementById("score-status");
 const scoreHeading = document.getElementById("score-heading");
 const nowHeading = document.getElementById("score-now-heading");
 const previewHeading = document.getElementById("score-preview-heading");
+const previewGap = document.getElementById("preview-gap");
 let view;
 let selectedSegment;
 let tiles;
@@ -38,8 +39,8 @@ function appendMeepleCount(container, player, count) {
 }
 
 function renderScores() {
-  const { analysis, players, scores, preview, previewScores, phase } = view ?? {};
-  const signature = JSON.stringify([players, scores && [...scores], preview, previewScores && [...previewScores], phase, analysis?.controlKnown]);
+  const { analysis, players, scores, preview, previewScores, phase, gap } = view ?? {};
+  const signature = JSON.stringify([players, scores && [...scores], preview, previewScores && [...previewScores], phase, analysis?.controlKnown, gap]);
   if (signature === lastScores) return;
   lastScores = signature;
   scoreHeading.textContent = phase === "final" ? "Final scores" : "Projected scores";
@@ -56,6 +57,16 @@ function renderScores() {
   }
   nowHeading.hidden = phase === "final";
   previewHeading.hidden = !preview;
+  previewGap.hidden = !gap;
+  if (gap) {
+    const name = players.find(player => player.id === gap.player).name;
+    const label = gap.isViewer ? "Your gap with tile" : `Gap with tile for ${name}`;
+    const position = document.createElement("strong");
+    position.textContent = gap.after === 0 ? "Tied" : `${Math.abs(gap.after)} ${gap.after > 0 ? "ahead" : "behind"}`;
+    const change = Math.abs(gap.change);
+    const impact = change === 0 ? "no change" : `${change} ${change === 1 ? "point" : "points"} ${gap.change > 0 ? "better" : "worse"}`;
+    previewGap.replaceChildren(`${label} · `, position, ` · ${impact}`);
+  }
   scoreRows.replaceChildren(...(players ?? []).map(player => {
     const row = document.createElement("tr");
     const name = document.createElement("th");

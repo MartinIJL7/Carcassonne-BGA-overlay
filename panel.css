@@ -52,6 +52,15 @@ header p { color: #526457; margin: 5px 0 0; }
 .feature-meeples { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; padding: 0; list-style: none; }
 #score-table thead th:first-child { width: 39%; }
 #score-table tbody th { overflow-wrap: anywhere; }
+#preview-gap {
+  margin: 6px 0 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  background: #faebcd;
+  color: #64400f;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
 .player-color {
   display: inline-block;
   width: 0.7em;
