@@ -20,6 +20,7 @@
         "https://*.boardgamearena.com/carcassonne*",
         "https://*.boardgamearena.com/*/carcassonne*",
         "https://*.boardgamearena.com/tableview*",
+        "https://*.boardgamearena.com/tablereplay*",
         "https://*.boardgamearena.com/gamereview*",
         "https://*.boardgamearena.com/archive/replay/*"
       ],

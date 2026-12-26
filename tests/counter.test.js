@@ -1,8 +1,11 @@
 import { tiles, tileById, tileTotal } from "../catalog.js";
 import { countTiles } from "../counter.js";
 import { tileImage } from "../diagrams.js";
-import { analyzePlacement, chanceOfFit, futureDraws } from "../placement.js";
+import { analyzePlacement, chanceOfFit, futureDraws, placementState } from "../placement.js";
 import { sortTileRows } from "../sorting.js";
+import { featureVariants, tileFeatures } from "../feature-catalog.js";
+import { featureAt, featurePath } from "../feature-geometry.js";
+import { analyzeFeatures, analyzeFeatureView, projectedScores, segmentKey } from "../features.js";
 
 const result = document.getElementById("result");
 const fixture = document.getElementById("fixture");
@@ -57,6 +60,140 @@ function placementLog(art, name = "MartinIJL", color = "#008000", action = "plac
     ${action} <div class="tile_in_log">${art}</div>
   </div></div>`;
 }
+
+const scoringPlayers = [{ id: "10", score: 11 }, { id: "20", score: 18 }];
+const point = (id, x, y, turns = 0) => ({ id, x, y, turns });
+const meeple = (id, playerId, x, y, featureId) => ({ id, playerId, x, y, featureId });
+
+test("the feature catalog matches all BGA city, road and field edges in all rotations", () => {
+  const names = "NESW";
+  const shields = [];
+  for (const [id, tile] of tileById) {
+    for (let turns = 0; turns < 4; turns++) {
+      const features = tileFeatures(id, turns);
+      for (let side = 0; side < 4; side++) {
+        const edge = names[(side - turns + 4) % 4];
+        const cities = features.filter(feature => feature.kind === "city" && feature.ports.includes(side));
+        const roads = features.filter(feature => feature.kind === "road" && feature.ports.includes(side));
+        const fields = features.filter(feature => feature.kind === "field").flatMap(feature => feature.ports)
+          .filter(port => Math.floor(port / 2) === side).sort();
+        equal(cities.length, Number(tile.cities.some(edges => edges.includes(edge))));
+        equal(roads.length, Number(tile.roads.includes(edge)));
+        equal(fields, cities.length ? [] : [side * 2, side * 2 + 1]);
+      }
+    }
+    if (tileFeatures(id, 0).some(feature => feature.shields)) shields.push(id);
+  }
+  equal(shields.sort((a, b) => a - b), [2, 3, 7, 8, 12, 13, 15, 16, 68, 72]);
+  equal([featureVariants(7), featureVariants(22)], [[4, 7], [22]]);
+});
+
+test("every schematic field, road and city reaches the matching ports on the board", () => {
+  const middle = [[50, 1], [99, 50], [50, 99], [1, 50]];
+  const halves = [[25, 1], [75, 1], [99, 25], [99, 75], [75, 99], [25, 99], [1, 75], [1, 25]];
+  for (const tile of tiles) {
+    for (let turns = 0; turns < 4; turns++) {
+      for (const feature of tileFeatures(tile.first, turns)) {
+        equal(Boolean(featurePath(tile.first, feature.id)), true);
+        for (const port of feature.ports) {
+          const [u, v] = (feature.kind === "field" ? halves : middle)[port];
+          equal([tile.code, turns, port, featureAt(tile.first, turns, u, v, feature.kind === "field" ? "field" : "standing")],
+            [tile.code, turns, port, feature.id]);
+        }
+      }
+    }
+  }
+});
+
+test("fields count two distinct completed cities once each and award the full value to tied farmers", () => {
+  const placed = [point(36, 0, 0), point(22, 0, -1, 2), point(62, 1, -1), point(40, 1, 0, 1),
+    point(23, 2, -1), point(24, 2, -2, 2), point(25, -1, -1)];
+  const farmers = [meeple("red", "10", 0, 0, "f0"), meeple("blue", "20", 1, -1, "f0")];
+  const analysis = analyzeFeatures(placed, farmers, scoringPlayers);
+  const field = analysis.bySegment.get(segmentKey(0, 0, "f0"));
+  equal(field, analysis.bySegment.get(segmentKey(2, -1, "f0")));
+  equal([field.completedCities, field.points, field.controllers], [2, 6, ["10", "20"]]);
+  equal([...projectedScores(analysis, scoringPlayers, "playing")], [["10", 17], ["20", 24]]);
+  const majority = analyzeFeatures(placed, [...farmers, meeple("red2", "10", 2, -1, "f0")], scoringPlayers);
+  equal([...projectedScores(majority, scoringPlayers, "playing")], [["10", 17], ["20", 18]]);
+});
+
+test("a farmer can be matched to the only possible field without a usable spot coordinate", () => {
+  const farmer = { id: "farmer", playerId: "10", x: 0, y: 0, kind: "field", u: 50, v: 50 };
+  equal(featureAt(66, 0, farmer.u, farmer.v, farmer.kind), null);
+  const analysis = analyzeFeatures([point(66, 0, 0)], [farmer], scoringPlayers);
+  const field = analysis.bySegment.get(segmentKey(0, 0, "f0"));
+  equal([analysis.controlKnown, field.controlKnown, [...field.counts]], [true, true, [["10", 1]]]);
+});
+
+test("a BGA meeple beside the schematic bend still controls its three-tile road", () => {
+  const placed = [point(48, -1, 0, 2), point(36, 0, 0), point(33, 1, 0, 2)];
+  // BGA places the standing meeple at this spot on the rotated curve.
+  const piece = { id: "part_48_1", playerId: "20", x: -1, y: 0, kind: "standing", u: 35.9, v: 38.2 };
+  const analysis = analyzeFeatures(placed, [piece], scoringPlayers);
+  const road = analysis.bySegment.get(segmentKey(-1, 0, "r0"));
+  equal([analysis.controlKnown, road.controllers, road.points], [true, ["20"], 3]);
+  equal([...projectedScores(analysis, scoringPlayers, "playing")], [["10", 11], ["20", 21]]);
+});
+
+test("an unresolved farmer only hides control for its candidate fields and leaves known pieces visible", () => {
+  const ambiguous = { id: "ambiguous", playerId: "10", x: 0, y: 0, kind: "field", u: 50, v: 10 };
+  const analysis = analyzeFeatures([point(36, 0, 0), point(62, 0, 1)], [
+    ambiguous, meeple("knight", "10", 0, 0, "c0"), meeple("farmer", "20", 0, 1, "f0")
+  ], scoringPlayers);
+  const north = analysis.bySegment.get(segmentKey(0, 0, "f0"));
+  const south = analysis.bySegment.get(segmentKey(0, 0, "f1"));
+  const city = analysis.bySegment.get(segmentKey(0, 0, "c0"));
+  equal([analysis.controlKnown, north.controlKnown, south.controlKnown, city.controlKnown], [false, false, false, true]);
+  equal([[...south.counts], city.controllers], [[["20", 1]], ["10"]]);
+  equal(projectedScores(analysis, scoringPlayers, "playing"), null);
+});
+
+test("city caps and village road arms remain distinct while a road loop completes", () => {
+  const isolated = analyzeFeatures([point(19, 0, 0), point(57, 2, 0)], [], scoringPlayers);
+  equal(isolated.features.filter(feature => feature.kind === "city").length, 2);
+  equal(isolated.features.filter(feature => feature.kind === "road").map(road => [road.open, road.points]), [[1, 1], [1, 1], [1, 1]]);
+  const loop = [point(48, 0, 0, 3), point(49, 1, 0), point(50, 0, 1, 2), point(51, 1, 1, 1)];
+  const analysis = analyzeFeatures(loop, [meeple("red", "10", 0, 0, "r0")], scoringPlayers);
+  const road = analysis.bySegment.get(segmentKey(0, 0, "r0"));
+  equal([road.complete, road.tiles.size, road.points], [true, 4, 4]);
+  equal([...projectedScores(analysis, scoringPlayers, "pending")], [["10", 15], ["20", 18]]);
+  equal(projectedScores(analysis, scoringPlayers, "playing"), null);
+  equal([...projectedScores(analysis, scoringPlayers, "final")], [["10", 11], ["20", 18]]);
+
+  const detour = analyzeFeatures([point(57, 0, 0), ...loop.slice(1)], [], scoringPlayers);
+  const joined = detour.bySegment.get(segmentKey(0, 0, "r0"));
+  equal(joined === detour.bySegment.get(segmentKey(0, 0, "r1")), true);
+  equal([joined.complete, joined.segments.length, joined.points], [true, 5, 4]);
+});
+
+test("city shields and monastery neighbors score at their applicable end-game values", () => {
+  const occupied = [meeple("red", "10", 0, 0, "c0"), meeple("blue", "20", 1, -1, "m0")];
+  const joined = [point(7, 0, 0), point(22, 0, -1, 2), point(23, -1, 0, 1), point(62, 1, -1)];
+  const completed = analyzeFeatures(joined, occupied, scoringPlayers);
+  equal([...projectedScores(completed, scoringPlayers, "pending")], [["10", 19], ["20", 21]]);
+  const unfinished = analyzeFeatures(joined.filter(tile => tile.id !== 23), occupied, scoringPlayers);
+  equal([...projectedScores(unfinished, scoringPlayers, "playing")], [["10", 14], ["20", 21]]);
+});
+
+test("a valid staged tile can close a city and raise farm points without changing current BGA scores", () => {
+  const snapshot = { placed: [36], discards: [], board: {
+    placed: [point(36, 0, 0)], pile: 69, players: [], preview: { x: 0, y: -1, turns: 2, tile: { id: 22 } },
+    featureState: { players: scoringPlayers, phase: "playing", meeples: [
+      meeple("red", "10", 0, 0, "c0"), meeple("blue", "20", 0, 0, "f0")
+    ] }
+  } };
+  const view = () => analyzeFeatureView(snapshot, placementState(snapshot, countTiles(snapshot)));
+  equal([...view().scores], [["10", 12], ["20", 18]]);
+  equal([...view().previewScores], [["10", 15], ["20", 21]]);
+  equal(view().analysis.bySegment.get(segmentKey(0, 0, "f0")).completedCities, 1);
+  snapshot.board.preview.tile = { typeId: 4 };
+  equal([view().preview, view().previewScores], [true, null]);
+  snapshot.board.preview.tile.variantId = 7;
+  equal([...view().previewScores], [["10", 14], ["20", 18]]);
+  snapshot.board.preview.turns = 0;
+  equal(view().preview, false);
+});
 
 test("the base catalog covers 72 copies in 19 terrain groups", () => {
   equal([tileTotal, tileById.size, tiles.length, tileById.get(36).code], [72, 72, 19, "D"]);
@@ -239,6 +376,16 @@ test("the modern table shell recognizes a Carcassonne iframe without an ID", () 
   const page = document.implementation.createHTMLDocument("Standalone table shell");
   page.body.innerHTML = '<iframe></iframe><iframe src="https://boardgamearena.com/10/carcassonne?table=1"></iframe>';
   equal(findBgaGameFrame(page) === page.body.lastElementChild, true);
+});
+
+test("the current table replay route identifies both a replay page and an embedded replay board", () => {
+  const page = document.implementation.createHTMLDocument();
+  const path = "https://boardgamearena.com/tablereplay?version=261224-1011&table=1";
+  page.body.innerHTML = `<iframe></iframe><iframe src="${path}"></iframe>`;
+  equal(findBgaGameFrame(page)?.src, path);
+  equal(isBgaReplay({ URL: path }), true);
+  equal(isBgaReplay({ URL: "https://boardgamearena.com/archive/replay/261224-1011/?table=1" }), true);
+  equal(isBgaReplay({ URL: "https://boardgamearena.com/10/carcassonne?table=1" }), false);
 });
 
 test("two fits among eight unknown tiles over four draws is about 79%", () => {
@@ -659,6 +806,129 @@ test("Shift-clicking the count inspects the square without dispatching BGA's pla
   clearBgaBadges();
   clickAt(x, true);
   equal([nativePresses, nativeClicks, inspected], [3, 3, [[0, -1]]]);
+});
+
+function renderScoringBoard() {
+  fixture.innerHTML = `
+    <div class="bgagame-carcassonne">
+      <div id="player_boards">
+        <div id="player_name_10"><a style="color: #ff0000">Red</a></div><span id="player_score_10">5</span>
+        <div id="player_name_20"><a style="color: #0000ff">Blue</a></div><span id="player_score_20">7</span>
+      </div>
+      <div id="pagemaintitletext">Red must place a tile</div>
+      <div id="map_container" style="position:relative;width:240px;height:210px;transform:scale(.75)">
+        <div class="bdtile" id="tile_36" style="position:absolute;left:25px;top:100px;width:89px;height:89px">
+          <div class="tile_art first_edition"></div><div id="place_0x0"></div>
+          <div id="city-piece" class="partisan partisanboard partisan_ff0000" style="position:absolute;left:34px;top:4px;width:20px;height:20px"></div>
+          <div id="field-piece" class="partisan partisanboard partisan_0000ff fieldpartisan" style="position:absolute;left:6px;top:21px;width:20px;height:20px"></div>
+        </div>
+        <div class="bdtile" id="tile_22" style="display:none;position:absolute;left:25px;top:11px;width:89px;height:89px">
+          <div class="tile_art first_edition" style="transform:rotate(180deg)"></div><div id="place_0x-1"></div>
+        </div>
+        <div class="partisan partisan_00ff00" style="position:absolute;left:50px;top:150px"></div>
+      </div>
+      <div id="logs"><span class="partisan partisanboard partisan_00ff00">Past piece</span></div>
+    </div>`;
+}
+
+test("the BGA reader follows placed meeples, the scoreboard and scoring phases in either direction", () => {
+  renderScoringBoard();
+  const score = () => {
+    const snapshot = readBgaSnapshot();
+    return analyzeFeatureView(snapshot, placementState(snapshot, countTiles(snapshot)));
+  };
+  equal([...score().scores], [["10", 6], ["20", 7]]);
+  const field = fixture.querySelector("#field-piece");
+  const fieldBounds = field.getBoundingClientRect();
+  // BGA can render pieces in a separate map layer. Their visible centers still
+  // resolve to the underlying rotated tile and its local feature.
+  fixture.querySelector(".bgagame-carcassonne").appendChild(field);
+  Object.assign(field.style, { position: "fixed", left: `${fieldBounds.left}px`, top: `${fieldBounds.top}px`,
+    width: `${fieldBounds.width}px`, height: `${fieldBounds.height}px` });
+  equal([...score().analysis.bySegment.get(segmentKey(0, 0, "f0")).counts], [["20", 1]]);
+  const cap = fixture.querySelector("#tile_22");
+  const title = fixture.querySelector("#pagemaintitletext");
+  const city = fixture.querySelector("#city-piece");
+  cap.style.display = "block";
+  title.textContent = "Red may place a partisan";
+  equal([...score().scores], [["10", 9], ["20", 10]]);
+
+  title.textContent = "Blue must place a tile";
+  fixture.querySelector("#player_score_10").textContent = 9;
+  city.style.display = "none";
+  equal([...score().scores], [["10", 9], ["20", 10]]);
+  const map = fixture.querySelector("#map_container");
+  map.insertAdjacentHTML("beforeend", '<div class="pointscored">+3</div>');
+  fixture.querySelector("#player_score_20").textContent = 10;
+  equal(score().scores, null);
+  map.querySelector(".pointscored").remove();
+  const game = fixture.querySelector(".bgagame-carcassonne");
+  game.classList.add("gamestate_gameEnd");
+  title.textContent = "Red and Blue finished";
+  equal([...score().scores], [["10", 9], ["20", 10]]);
+
+  game.classList.remove("gamestate_gameEnd");
+  cap.style.display = "none";
+  title.textContent = "Red must place a tile";
+  city.style.display = "block";
+  fixture.querySelector("#player_score_10").textContent = 5;
+  fixture.querySelector("#player_score_20").textContent = 7;
+  equal([...score().scores], [["10", 6], ["20", 7]]);
+});
+
+test("the BGA reader retains other meeples when one has an unknown color", () => {
+  renderScoringBoard();
+  fixture.querySelector("#city-piece").classList.replace("partisan_ff0000", "partisan_000000");
+  const snapshot = readBgaSnapshot();
+  const { players, meeples } = snapshot.board.featureState;
+  equal(meeples.map(({ playerId }) => playerId), [null, "20"]);
+  const analysis = analyzeFeatures(snapshot.board.placed, meeples, players);
+  const field = analysis.bySegment.get(segmentKey(0, 0, "f0"));
+  const city = analysis.bySegment.get(segmentKey(0, 0, "c0"));
+  equal([field.controlKnown, field.controllers, city.controlKnown], [true, ["20"], false]);
+});
+
+test("Shift-click distinguishes a road and a field while ordinary clicks still reach BGA", () => {
+  renderScoringBoard();
+  const snapshot = readBgaSnapshot();
+  const grid = readBgaGrid(document, snapshot.board.placed);
+  const inspected = [];
+  const selection = segmentKey(0, 0, "f0");
+  const shapes = [...tileFeatures(36, 0)].sort((a, b) => Number(b.kind === "road") - Number(a.kind === "road"))
+    .map(feature => ({ segment: segmentKey(0, 0, feature.id), d: featurePath(36, feature.id), road: feature.kind === "road" }));
+  const meepleBounds = visibleBgaMeeples(document).map(piece => piece.getBoundingClientRect());
+  paintBgaBadges(grid, [], null, [], { tiles: [{ ...point(36, 0, 0), shapes }], selected: [selection], color: "#008000" },
+    segment => inspected.push(segment), null, meepleBounds);
+  const square = fixture.querySelector("#tile_36");
+  const bounds = square.getBoundingClientRect();
+  let native = 0;
+  square.addEventListener("click", () => native++);
+  const clickAt = (u, v, shiftKey = true) => {
+    for (const type of ["pointerdown", "pointerup", "click"]) {
+      square.dispatchEvent(new PointerEvent(type, {
+        bubbles: true, cancelable: true, pointerId: 1, button: 0, shiftKey,
+        buttons: type === "pointerdown" ? 1 : 0, detail: type === "click" ? 1 : 0,
+        clientX: bounds.left + bounds.width * u, clientY: bounds.top + bounds.height * v
+      }));
+    }
+  };
+  clickAt(0.5, 0.5);
+  clickAt(0.5, 0.8);
+  clickAt(0.5, 0.13);
+  clickAt(0.18, 0.35);
+  clickAt(0.5, 0.13, false);
+  equal([inspected, native], [[segmentKey(0, 0, "r0"), segmentKey(0, 0, "f1"), segmentKey(0, 0, "c0"), selection], 1]);
+  const highlighted = fixture.querySelector(`[data-feature="${selection}"]`);
+  const pattern = highlighted.ownerSVGElement.querySelector("pattern");
+  equal(highlighted.getAttribute("fill"), `url(#${pattern.id})`);
+  equal(pattern.lastElementChild.getAttribute("stroke"), "#008000");
+  const mask = highlighted.ownerSVGElement.querySelector("mask");
+  equal(highlighted.parentElement.getAttribute("mask"), `url(#${mask.id})`);
+  equal([mask.lastElementChild.isPointInFill(new DOMPoint(18, 35)),
+    mask.lastElementChild.isPointInFill(new DOMPoint(85, 35))], [true, false]);
+  clearBgaBadges();
+  clickAt(0.5, 0.8);
+  equal([inspected.length, native], [4, 2]);
 });
 
 fixture.replaceChildren();

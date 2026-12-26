@@ -150,15 +150,21 @@ function drawOdds({ total, draws }, min, max) {
   return [chanceOfFit(total, min, draws), chanceOfFit(total, max, draws)];
 }
 
-export function analyzePlacement(snapshot, count) {
-  if (!snapshot.board || !count) return [];
+export function placementState(snapshot, count) {
+  if (!snapshot.board || !count) return null;
   const { placed } = snapshot.board;
-  if (placed.length !== count.onTable) return [];
+  if (placed.length !== count.onTable) return null;
   const occupied = new Map(placed.map(tile => [`${tile.x},${tile.y}`, tile]));
-  if (occupied.size !== placed.length) return [];
+  if (occupied.size !== placed.length) return null;
 
   const liveInventory = getInventory(snapshot, count);
   const projection = projectPlacement(snapshot, occupied, liveInventory);
+  return { occupied, liveInventory, projection };
+}
+
+export function analyzePlacement(snapshot, count, state = placementState(snapshot, count)) {
+  if (!state) return [];
+  const { occupied, liveInventory, projection } = state;
   const frontierBoard = projection?.board ?? occupied;
   const inventory = projection?.inventory ?? liveInventory;
   const preview = projection != null;

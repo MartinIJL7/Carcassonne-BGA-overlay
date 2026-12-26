@@ -32,6 +32,33 @@ header p { color: #526457; margin: 5px 0 0; }
 .summary strong { font: 700 28px/1.1 Georgia, serif; font-variant-numeric: lining-nums tabular-nums; }
 .summary small { color: #475b50; }
 #status { margin: 12px 0; color: #475b50; }
+#board-analysis { margin-top: 12px; padding: 10px 0; border-block: 1px solid #d6dacb; }
+#board-analysis h2 { margin: 0 0 4px; font-size: 1.05rem; }
+.feature-hint { margin: 4px 0; color: #475b50; font-size: 0.85rem; }
+.feature-card {
+  margin-bottom: 12px;
+  padding: 9px 10px;
+  border: 1px solid #ccd9cb;
+  border-radius: 9px;
+  background: #e6eee0;
+}
+.feature-card-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
+#board-analysis .feature-card h2 { margin: 0; }
+.feature-claim { color: #3b5547; font-size: 0.85rem; font-weight: 650; }
+.feature-card dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 6px 0 0; }
+.feature-card dt { color: #475b50; }
+.feature-card dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.feature-meeples { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 0; padding: 0; list-style: none; }
+#score-table thead th:first-child { width: 39%; }
+#score-table tbody th { overflow-wrap: anywhere; }
+.player-color {
+  display: inline-block;
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.35em;
+  border: 1px solid #526457;
+  border-radius: 50%;
+}
 #board-legend { margin: 10px 0 5px; color: #475b50; font-size: 0.85rem; }
 #preview-legend {
   display: inline-block;

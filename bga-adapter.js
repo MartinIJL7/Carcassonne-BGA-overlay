@@ -1,13 +1,34 @@
 function findBgaGameFrame(page) {
-  return page.querySelector("iframe#gameIframe") ??
-    [...page.querySelectorAll("iframe[src]")].find(frame =>
-      /\/(?:carcassonne\/?|archive\/replay\/[^/?#]+\/?)(?:[?#]|$)/i.test(frame.src)
-    );
+  const frames = [...page.querySelectorAll("iframe")];
+  return frames.find(frame => frame.contentDocument?.querySelector(".bgagame-carcassonne")) ??
+    frames.find(frame => frame.id === "gameIframe" ||
+      /\/(?:carcassonne\/?|tablereplay\/?|archive\/replay\/[^/?#]+\/?)(?:[?#]|$)/i.test(frame.src));
 }
 
 function bgaGameDocument(page) {
+  if (page.querySelector(".bgagame-carcassonne") && page.getElementById("map_container")) return page;
   const frame = findBgaGameFrame(page);
   return frame ? frame.contentDocument : page;
+}
+
+function isBgaReplay(page) {
+  const url = new URL(page.URL);
+  return /^\/(?:tablereplay(?:\/|$)|gamereview(?:\/|$)|archive\/replay\/)/i.test(url.pathname) ||
+    url.searchParams.has("replayFrom");
+}
+
+function findBgaPreviewTile(game) {
+  const border = game.getElementById("tile_border_current");
+  return border?.closest("#tile_current, .bdtile") ?? game.getElementById("tile_current") ?? border?.parentElement;
+}
+
+function isVisible(element) {
+  return element?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ?? false;
+}
+
+function visibleBgaMeeples(game) {
+  return [...game.querySelectorAll(".partisan.partisanboard")]
+    .filter(piece => isVisible(piece) && !piece.closest("#logs, #replaylogs, #player_boards"));
 }
 
 function readBgaGrid(game, placed) {
@@ -43,17 +64,13 @@ const readBgaSnapshot = (() => {
     [61, 62, 66, 68, 69, 72]
   ];
 
-  function isVisible(element) {
-    return element?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) ?? false;
-  }
-
   function gridIndex(percent, intervals) {
     const index = Math.round(percent * intervals / 100);
     return index >= 0 && index <= intervals && Math.abs(percent - index * 100 / intervals) < 0.05
       ? index : null;
   }
 
-  function visibleSprite(element) {
+  function visibleSprite(element, includeVariant = false) {
     if (!isVisible(element)) return null;
     const position = element.style.backgroundPosition.match(/^(-?[\d.]+)%\s+(-?[\d.]+)%$/);
     if (!position) return null;
@@ -61,7 +78,10 @@ const readBgaSnapshot = (() => {
     const column = gridIndex(Number(position[1]), classic ? 22 : 15);
     const row = gridIndex(Number(position[2]), classic ? 3 : 9);
     if (column == null || row == null) return null;
-    if (classic) return { typeId: firstEditionGrid[row]?.[column] ?? null };
+    if (classic) {
+      const typeId = firstEditionGrid[row]?.[column] ?? null;
+      return includeVariant ? { typeId, variantId: typeId } : { typeId };
+    }
     return { id: row * 16 + column + 1 };
   }
 
@@ -162,15 +182,13 @@ const readBgaSnapshot = (() => {
     const confirm = game.getElementById("action_confirm");
     const awaitingConfirm = isVisible(confirm) && /^confirm\s+tile\s+placement\b/i.test(confirm.textContent.trim());
     const border = game.getElementById("tile_border_current");
-    const current = game.getElementById("tile_current");
-    const element = border?.closest("#tile_current, .bdtile") ?? current ??
-      border?.parentElement;
+    const element = findBgaPreviewTile(game);
     if (!isVisible(element) || /^tile_\d+$/.test(element.id)) return null;
     const art = element.querySelector("#tile_art_current, .tile_art") ?? game.getElementById("tile_art_current");
-    const artwork = visibleSprite(art);
+    const artwork = visibleSprite(art, true);
     const hand = game.getElementById("handtile0");
-    const held = visibleSprite(hand);
-    const face = awaitingConfirm ? artwork ?? held ?? visibleSprite(game.getElementById("title_tile")) : held;
+    const held = visibleSprite(hand, true);
+    const face = awaitingConfirm ? artwork ?? held ?? visibleSprite(game.getElementById("title_tile"), true) : held;
     const id = face?.id ?? face?.typeId;
     const turns = rotation(art ?? element);
     if (!id || id > 72 || turns == null) return null;
@@ -243,13 +261,72 @@ const readBgaSnapshot = (() => {
     return { players, viewer, next: active };
   }
 
+  function peopleOnScoreboard(game) {
+    const players = [...game.querySelectorAll('#player_boards [id^="player_name_"]')].flatMap(element => {
+      const id = /^player_name_(\d+)$/.exec(element.id)?.[1];
+      const label = element.querySelector("a") ?? element;
+      const name = label.textContent.trim();
+      const color = label.style.color || element.style.color;
+      if (!id || !name || !color) return [];
+      const display = game.getElementById(`player_score_${id}`);
+      const text = display?.textContent.trim();
+      return [{ id, name, color, score: /^-?\d+$/.test(text ?? "") ? Number(text) : null }];
+    });
+    return players.length >= 2 && players.length <= 5 &&
+      new Set(players.map(player => player.color)).size === players.length ? players : null;
+  }
+
+  function readMeeples(board, positioned, players) {
+    if (!players) return null;
+    const game = board.ownerDocument;
+    const normalizeColor = game.createElement("span").style;
+    const bounds = positioned.map(tile => {
+      const element = game.getElementById(`tile_${tile.id}`);
+      return { tile, element, box: element.getBoundingClientRect() };
+    });
+    const meeples = [];
+    for (const piece of visibleBgaMeeples(game)) {
+      const color = [...piece.classList].map(name => /^partisan_([\da-f]{6})$/i.exec(name)?.[1]).find(Boolean);
+      normalizeColor.color = color ? `#${color}` : "";
+      const player = players.find(player => player.color === normalizeColor.color);
+      const box = piece.getBoundingClientRect();
+      const centerX = box.left + box.width / 2;
+      const centerY = box.top + box.height / 2;
+      const parent = piece.closest(".bdtile");
+      const namedTile = /^part_(\d+)_\d+$/.exec(piece.id)?.[1];
+      const anchor = bounds.find(({ element, tile, box }) => parent ? parent === element : namedTile ?
+        Number(namedTile) === tile.id : centerX >= box.left && centerX < box.right && centerY >= box.top && centerY < box.bottom);
+      const { x = null, y = null, id } = anchor?.tile ?? {};
+      const measurable = anchor?.box.width && anchor.box.height && box.width && box.height;
+      // Round off subpixel changes from pan and zoom before comparing snapshots.
+      const u = measurable ? Math.round(1000 * (centerX - anchor.box.left) / anchor.box.width) / 10 : null;
+      const v = measurable ? Math.round(1000 * (centerY - anchor.box.top) / anchor.box.height) / 10 : null;
+      meeples.push({ id: piece.id || (id != null ? `tile-${id}` : `unknown-${meeples.length}`),
+        playerId: player?.id ?? null, x, y, u, v,
+        kind: piece.classList.contains("fieldpartisan") ? "field" : "standing" });
+    }
+    return meeples;
+  }
+
+  function readScoringPhase(game) {
+    const title = game.getElementById("pagemaintitletext")?.textContent.trim() ?? "";
+    if ([...game.querySelectorAll(".pointscored")].some(isVisible) ||
+        /\b(?:final scoring|end[- ]game scoring|scoring the game)\b/i.test(title)) return "waiting";
+    const finished = game.querySelector(".gamestate_gameEnd");
+    if (finished || /^(?:end of game|game over|game ended)\b/i.test(title)) return "final";
+    const pending = /\b(?:place|play|put)\b.{0,30}\b(?:meeple|partisan|follower)\b/i.test(title);
+    return pending ? "pending" : "playing";
+  }
+
   function snapshot(page = document) {
     const game = bgaGameDocument(page);
     // Let a separately injected reader answer when the board is in a cross-origin frame.
     if (!game) return null;
+    const replay = isBgaReplay(game) || isBgaReplay(page);
     if (game !== page && game.URL === "about:blank" && !game.querySelector(gameSelector)) return { state: "loading" };
-    if (!game.querySelector(gameSelector)) return { state: "other-game" };
     const board = game.getElementById("map_container");
+    const replayTiles = replay && board?.querySelector(".bdtile[id^='tile_'] .tile_art");
+    if (!game.querySelector(gameSelector) && !replayTiles) return { state: replay ? "loading" : "other-game" };
     if (!board) return { state: "loading" };
 
     const boardTiles = [...board.querySelectorAll(".bdtile[id^='tile_']")]
@@ -278,9 +355,11 @@ const readBgaSnapshot = (() => {
     const hands = readHands(game, placed, preview, tableId);
     if (hands.players.some(player => player.count > 1)) return { state: "unsupported" };
     const tileOwners = readTileOwners(game, positioned);
+    const players = peopleOnScoreboard(game);
+    const featureState = { players, meeples: readMeeples(board, positioned, players), phase: readScoringPhase(game) };
     return {
       state: "ready", tableId, placed, discards,
-      board: { placed: positioned, pile, preview, tileOwners, ...hands }
+      board: { placed: positioned, pile, preview, tileOwners, featureState, ...hands }
     };
   }
 
@@ -288,37 +367,55 @@ const readBgaSnapshot = (() => {
 })();
 
 (() => {
+  if (!globalThis.chrome?.runtime?.onMessage) return;
+  const readerId = crypto.randomUUID();
   let lastSnapshot = "";
   let revision = 0;
-  globalThis.chrome?.runtime?.onMessage?.addListener((message, sender, reply) => {
+  chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (sender.id !== chrome.runtime.id) return;
-    // The shell handles a same-origin game iframe even on table views without an iframe ID.
-    const frame = window.frameElement;
-    if (frame && findBgaGameFrame(frame.ownerDocument) === frame) return;
     if (message?.type === "clear-carcassonne-fits") {
       clearBgaBadges();
       return;
     }
+    if (message?.readerId && message.readerId !== readerId) return;
     if (!["read-carcassonne-table", "show-carcassonne-fits"].includes(message?.type)) return;
     const snapshot = readBgaSnapshot();
-    if (!snapshot || (window !== window.top && snapshot.state === "other-game")) return;
+    if (message.type === "read-carcassonne-table") {
+      // Only a board frame answers a broadcast. A loading shell must not win the race.
+      if (snapshot?.state !== "ready" && snapshot?.state !== "unsupported") {
+        if (message.statusOnly) reply(snapshot ?? { state: "loading" });
+        return;
+      }
+    } else if (message.readerId !== readerId) {
+      return;
+    }
     const signature = JSON.stringify(snapshot);
     if (signature !== lastSnapshot) {
       lastSnapshot = signature;
       revision++;
     }
     if (message.type === "read-carcassonne-table") {
-      reply({ ...snapshot, revision });
-    } else if (snapshot.state === "ready" && message.revision === revision) {
+      reply({ ...snapshot, readerId, revision });
+    } else if (snapshot?.state === "ready" && message.revision === revision) {
       const game = bgaGameDocument(document);
       const grid = readBgaGrid(game, snapshot.board.placed);
       const inspect = ({ x, y }) => {
         chrome.runtime.sendMessage({
           type: "inspect-carcassonne-square", x, y,
-          tableId: snapshot.tableId, revision: message.revision
+          tableId: snapshot.tableId, readerId, revision: message.revision
         }).catch(() => {});
       };
-      reply(paintBgaBadges(grid, message.badges, inspect, snapshot.board.tileOwners));
+      const inspectFeature = segment => {
+        chrome.runtime.sendMessage({
+          type: "inspect-carcassonne-feature", segment,
+          tableId: snapshot.tableId, readerId, revision: message.revision
+        }).catch(() => {});
+      };
+      const preview = snapshot.board.preview && findBgaPreviewTile(game);
+      const meepleBounds = message.features?.selected.length
+        ? visibleBgaMeeples(game).map(piece => piece.getBoundingClientRect()) : [];
+      reply(paintBgaBadges(grid, message.badges, inspect, snapshot.board.tileOwners, message.features,
+        inspectFeature, preview, meepleBounds));
     } else {
       clearBgaBadges();
       reply(false);

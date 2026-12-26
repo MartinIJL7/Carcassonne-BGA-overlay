@@ -1,8 +1,10 @@
 import { countTiles } from "./counter.js";
 import { tiles } from "./catalog.js";
 import { tileImage } from "./diagrams.js";
-import { analyzePlacement } from "./placement.js";
+import { analyzePlacement, placementState } from "./placement.js";
 import { sortTileRows } from "./sorting.js";
+import { analyzeFeatureView } from "./features.js";
+import { featureOverlay, renderFeatures, toggleFeature } from "./panel-features.js";
 
 const version = globalThis.chrome?.runtime?.getManifest?.().version;
 if (version) document.getElementById("extension-version").textContent = `v${version}`;
@@ -29,6 +31,7 @@ let ascending = false;
 let badgeTab = null;
 let badgeRevision = null;
 let badgeTableId = null;
+let badgeReader = null;
 let badges = [];
 let fitsBySquare = new Map();
 let selectedSquare = null;
@@ -179,22 +182,35 @@ function showMatchingTiles() {
 }
 
 globalThis.chrome?.runtime?.onMessage?.addListener((message, sender) => {
-  if (message?.type !== "inspect-carcassonne-square" || document.hidden ||
+  if (document.hidden ||
       sender.id !== chrome.runtime.id || sender.tab?.id !== badgeTab ||
-      message.tableId !== badgeTableId || message.revision !== badgeRevision) return;
+      message?.tableId !== badgeTableId || message?.readerId !== badgeReader || message?.revision !== badgeRevision) return;
+  if (message.type === "inspect-carcassonne-feature") {
+    if (toggleFeature(message.segment)) sendBadges();
+    return;
+  }
+  if (message.type !== "inspect-carcassonne-square") return;
   const square = `${message.x},${message.y}`;
   if (!fitsBySquare.has(square)) return;
   selectedSquare = square;
   showMatchingTiles();
 });
 
+function sendBadges() {
+  if (document.hidden || badgeTab == null) return Promise.resolve(false);
+  return chrome.tabs.sendMessage(badgeTab, {
+    type: "show-carcassonne-fits", readerId: badgeReader, revision: badgeRevision, badges, features: featureOverlay()
+  }).catch(() => false);
+}
+
 function stopBadges() {
   if (badgeTab != null) {
     chrome.tabs.sendMessage(badgeTab, { type: "clear-carcassonne-fits" }).catch(() => {});
   }
-  badgeTab = badgeRevision = badgeTableId = null;
+  badgeTab = badgeRevision = badgeTableId = badgeReader = null;
   badges = [];
   fitsBySquare.clear();
+  renderFeatures(null);
   showAllTiles();
   boardLegend.hidden = true;
   previewLegend.hidden = true;
@@ -205,6 +221,16 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", stopBadges);
 
+async function readTable(tabId) {
+  const request = { type: "read-carcassonne-table" };
+  if (badgeReader != null) {
+    const snapshot = await chrome.tabs.sendMessage(tabId, { ...request, readerId: badgeReader }).catch(() => null);
+    if (snapshot) return snapshot;
+  }
+  const discovered = await chrome.tabs.sendMessage(tabId, request).catch(() => null);
+  return discovered ?? chrome.tabs.sendMessage(tabId, { ...request, statusOnly: true }, { frameId: 0 });
+}
+
 async function update() {
   let state = "other-game";
   try {
@@ -213,29 +239,37 @@ async function update() {
     if (badgeTab != null && badgeTab !== tab?.id) stopBadges();
     if (tab?.id != null) {
       state = "disconnected";
-      const snapshot = await chrome.tabs.sendMessage(tab.id, { type: "read-carcassonne-table" });
+      const snapshot = await readTable(tab.id);
       render(snapshot ?? { state });
       if (document.hidden || !snapshot?.board) {
         stopBadges();
         return;
       }
 
-      const tableChanged = badgeTab !== tab.id || badgeTableId !== snapshot.tableId;
+      const readerChanged = badgeReader !== snapshot.readerId;
+      const tableChanged = badgeTab !== tab.id || badgeTableId !== snapshot.tableId || readerChanged;
       if (tableChanged || badgeRevision !== snapshot.revision) {
-        if (tableChanged) showAllTiles();
-        const squares = analyzePlacement(snapshot, countTiles(snapshot));
+        if (tableChanged) {
+          if (readerChanged && badgeTab === tab.id) {
+            stopBadges();
+          } else {
+            showAllTiles();
+            renderFeatures(null);
+          }
+        }
+        const count = countTiles(snapshot);
+        const placement = placementState(snapshot, count);
+        const squares = analyzePlacement(snapshot, count, placement);
+        renderFeatures(analyzeFeatureView(snapshot, placement));
         fitsBySquare = new Map(squares.map(square => [`${square.x},${square.y}`, square]));
         badges = squares.map(({ x, y, min, max, probability, preview }) => ({ x, y, min, max, probability, preview }));
         badgeTab = tab.id;
         badgeRevision = snapshot.revision;
         badgeTableId = snapshot.tableId;
+        badgeReader = snapshot.readerId;
         if (selectedSquare != null) showMatchingTiles();
       }
-      const shown = await chrome.tabs.sendMessage(tab.id, {
-        type: "show-carcassonne-fits",
-        revision: snapshot.revision,
-        badges
-      }).catch(() => false);
+      const shown = await sendBadges();
       boardLegend.hidden = document.hidden || !shown || !badges.length;
       previewLegend.hidden = boardLegend.hidden || !badges.some(badge => badge.preview);
     } else {

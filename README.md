@@ -18,8 +18,12 @@ On tables and replays with second-edition artwork, a colored dot identifies who 
 
 When you select a position for your tile, amber badges with dashed borders show the fit counts and draw odds across the board as if that tile were already placed. This works before confirming your own placement and while trying a placement on an opponent’s turn. Shift-click an amber badge to see the preview matches.
 
+Shift-click a city, road, field, or monastery to highlight it and see its meeple counts, control, and end-game value in the sidebar. Shift-click the same feature again to clear the selection. Field details count each completed city it touches once, even if the field borders it in multiple places. Monastery details show how many of the eight surrounding spaces are occupied. **End now** adds unawarded points to each player’s BGA score. When a tile is staged, **With tile** shows the projected total using the meeples already on the board, and the feature highlight follows the preview. The scoring view uses the standard base game with modern farmer scoring.
+
 After updating the project files, click **Reload** on the extension card in `chrome://extensions`, then refresh the BGA tab.
 
 ## Check the extension
 
-With the extension loaded, copy its ID from `chrome://extensions` and open `chrome-extension://<extension-id>/tests/counter.html` in Chrome. The test page checks the tile catalog, counter, and BGA adapter with rendered fixtures.
+With the extension loaded, copy its ID from `chrome://extensions` and open `chrome-extension://<extension-id>/tests/counter.html` in Chrome. The test page checks the tile catalog, counter, feature connectivity, scoring, and BGA adapter with rendered fixtures.
+
+To check a completed base-game replay, compare **End now** immediately before final scoring with BGA’s final scores. Step through a completed city or road award to check that its points move into the BGA column once.

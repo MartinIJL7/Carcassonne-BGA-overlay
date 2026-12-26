@@ -22,6 +22,22 @@
       <div><span>On table</span><strong id="on-table">—</strong></div>
     </section>
     <p id="status" role="status">Open a Carcassonne table or replay on Board Game Arena.</p>
+    <section id="board-analysis" aria-labelledby="score-heading" hidden>
+      <div id="feature-details" role="status" aria-atomic="true"></div>
+      <h2 id="score-heading">Projected scores</h2>
+      <table id="score-table" aria-labelledby="score-heading" hidden>
+        <thead>
+          <tr>
+            <th scope="col">Player</th>
+            <th scope="col">BGA</th>
+            <th scope="col" id="score-now-heading">End now</th>
+            <th scope="col" id="score-preview-heading" hidden>With tile</th>
+          </tr>
+        </thead>
+        <tbody id="score-rows"></tbody>
+      </table>
+      <p id="score-status" class="feature-hint" role="status" hidden></p>
+    </section>
     <p id="board-legend" hidden>
       Board badges show fitting copies and future draw odds. Shift-click a fit count to see the tiles.
       <span id="preview-legend" hidden>Placement preview</span>
