@@ -20,11 +20,13 @@ When you select a position for your tile, amber badges with dashed borders show 
 
 Shift-click a city, road, field, or monastery to highlight it and see its meeple counts, control, and end-game value in the sidebar. Shift-click the same feature again to clear the selection. Field details count each completed city it touches once, even if the field borders it in multiple places. Monastery details show how many of the eight surrounding spaces are occupied. **End now** adds unawarded points to each player’s BGA score. When a tile is staged, **With tile** shows the projected total using the meeples already on the board, and the feature highlight follows the preview. The scoring view uses the standard base game with modern farmer scoring.
 
-Open **Fields** to see each connected field’s claim status, controllers, meeple counts by color, completed and unfinished city counts, and end-game value. Click a field in the list to highlight it on the board. Only completed cities contribute field points.
+Open **Fields** below **Projected scores** to see each connected field’s claim status, controllers, meeple counts by color, completed and unfinished city counts, and end-game value. Click a field in the list to highlight it on the board. Only completed cities contribute field points.
 
 In two-player games, the gap below **With tile** shows who is ahead after the staged placement and how much the gap improves or worsens compared with **End now**.
 
 After updating the project files, click **Reload** on the extension card in `chrome://extensions`, then refresh the BGA tab.
+
+To report a problem, pause at the affected replay move or leave the live board open and click **Download snapshot for debugging**. The JSON file captures the current tile layout, piece positions, player IDs, and scores. Attach it to your report.
 
 ## Check the extension
 

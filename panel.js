@@ -25,6 +25,8 @@ const counterPage = document.getElementById("counter-page");
 const fieldsPage = document.getElementById("fields-page");
 const fieldsHeading = document.getElementById("fields-heading");
 const openFields = document.getElementById("open-fields");
+const downloadSnapshot = document.getElementById("download-snapshot");
+const snapshotStatus = document.getElementById("snapshot-status");
 const fieldsList = document.getElementById("fields-list");
 const sortButtons = [...document.querySelectorAll("[data-sort]")];
 const rowControls = new Map();
@@ -189,7 +191,6 @@ function showMatchingTiles() {
 function showFields(show) {
   fieldsPage.hidden = !show;
   counterPage.hidden = show;
-  openFields.hidden = show;
   if (show) {
     renderFieldList();
     fieldsHeading.focus();
@@ -246,15 +247,52 @@ document.addEventListener("visibilitychange", () => {
 });
 window.addEventListener("pagehide", stopBadges);
 
-async function readTable(tabId) {
-  const request = { type: "read-carcassonne-table" };
-  if (badgeReader != null) {
+async function readTable(tabId, includeDiagnostics = false) {
+  const request = { type: "read-carcassonne-table", includeDiagnostics };
+  if (badgeTab === tabId && badgeReader != null) {
     const snapshot = await chrome.tabs.sendMessage(tabId, { ...request, readerId: badgeReader }).catch(() => null);
     if (snapshot) return snapshot;
   }
   const discovered = await chrome.tabs.sendMessage(tabId, request).catch(() => null);
   return discovered ?? chrome.tabs.sendMessage(tabId, { ...request, statusOnly: true }, { frameId: 0 });
 }
+
+downloadSnapshot.addEventListener("click", async () => {
+  downloadSnapshot.disabled = true;
+  snapshotStatus.hidden = false;
+  snapshotStatus.textContent = "Reading the current board…";
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const fallback = { state: tab?.id == null ? "other-game" : "disconnected" };
+    const snapshot = tab?.id == null ? fallback : await readTable(tab.id, true).catch(() => fallback);
+    const { state, tableId, placed, discards, board, diagnostics } = snapshot ?? fallback;
+    // The feature reader uses player names for display. Scores and meeples only need the matching player IDs.
+    const featureState = board?.featureState;
+    const players = featureState?.players?.map(({ id, color, score }) => ({ id, color, score })) ?? null;
+    const data = {
+      extensionVersion: version,
+      capturedAt: new Date().toISOString(),
+      state, tableId, placed, discards, diagnostics,
+      board: board && { ...board, featureState: { ...featureState, players } }
+    };
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    try {
+      const link = document.createElement("a");
+      link.href = url;
+      const timestamp = data.capturedAt.replace(/[:.]/g, "-");
+      link.download = `carcassonne-snapshot-${timestamp}.json`;
+      link.click();
+      snapshotStatus.textContent = state === "ready" ? "Snapshot download requested." :
+        "Snapshot download requested. No board data was available.";
+    } finally {
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  } catch {
+    snapshotStatus.textContent = "Could not download a snapshot. Try again.";
+  } finally {
+    downloadSnapshot.disabled = false;
+  }
+});
 
 async function update() {
   let state = "other-game";

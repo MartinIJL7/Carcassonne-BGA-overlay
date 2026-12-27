@@ -16,7 +16,7 @@ h1 { margin: 0; font: 700 31px/1.08 Georgia, serif; color: #203d32; }
   white-space: nowrap;
 }
 header p { color: #526457; margin: 5px 0 0; }
-#open-fields { margin-top: 8px; }
+#download-snapshot, #open-fields { margin-top: 8px; }
 
 .summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .summary > div {
@@ -92,7 +92,8 @@ header p { color: #526457; margin: 5px 0 0; }
   cursor: pointer;
   white-space: nowrap;
 }
-.panel-button:hover, .fit-header button:hover { background: #dce8d7; }
+.panel-button:hover:enabled, .fit-header button:hover { background: #dce8d7; }
+.panel-button:disabled { cursor: wait; opacity: 0.65; }
 .fields-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
 .fields-header h2 { margin: 0; font: 700 24px/1.1 Georgia, serif; color: #203d32; }
 #fields-list { display: grid; gap: 7px; margin: 8px 0 0; padding: 0; list-style: none; }

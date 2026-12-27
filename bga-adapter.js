@@ -31,6 +31,34 @@ function visibleBgaMeeples(game) {
     .filter(piece => isVisible(piece) && !piece.closest("#logs, #replaylogs, #player_boards"));
 }
 
+function readBgaDiagnostics(page = document) {
+  const game = bgaGameDocument(page);
+  if (!game) return null;
+  const moveText = game.getElementById("move_nbr")?.textContent.trim() ??
+    page.getElementById("move_nbr")?.textContent.trim() ?? "";
+  const move = /^(?:Move\s*#?\s*)?(\d+)$/i.exec(moveText)?.[1];
+  const meeples = visibleBgaMeeples(game).map(piece => {
+    // BGA renders a placement marker with the same tile and spot IDs as its meeple.
+    const spot = /^part_(\d+_\d+)$/.exec(piece.id)?.[1];
+    const marker = spot && game.getElementById(`partspot_${spot}`);
+    const tile = piece.closest(".bdtile");
+    const art = tile?.querySelector(":scope > .tile_art");
+    return {
+      id: piece.id,
+      classes: [...piece.classList],
+      tile: tile?.id ?? null,
+      edition: art?.classList.contains("second_edition") ? 2 :
+        art?.classList.contains("first_edition") ? 1 : null,
+      left: piece.style.left,
+      top: piece.style.top,
+      spot: marker ? {
+        left: marker.style.left, top: marker.style.top, width: marker.style.width, height: marker.style.height
+      } : null
+    };
+  });
+  return { replay: isBgaReplay(game) || isBgaReplay(page), move: move == null ? null : Number(move), meeples };
+}
+
 function readBgaGrid(game, placed) {
   if (!game) return null;
   const anchors = placed.flatMap(point => {
@@ -293,7 +321,7 @@ const readBgaSnapshot = (() => {
       const centerX = box.left + box.width / 2;
       const centerY = box.top + box.height / 2;
       const parent = piece.closest(".bdtile");
-      const namedTile = /^part_(\d+)_\d+$/.exec(piece.id)?.[1];
+      const [, namedTile, spot] = /^part_(\d+)_(\d+)$/.exec(piece.id) ?? [];
       const anchor = bounds.find(({ element, tile, box }) => parent ? parent === element : namedTile ?
         Number(namedTile) === tile.id : centerX >= box.left && centerX < box.right && centerY >= box.top && centerY < box.bottom);
       const { x = null, y = null, id } = anchor?.tile ?? {};
@@ -301,9 +329,12 @@ const readBgaSnapshot = (() => {
       // Round off subpixel changes from pan and zoom before comparing snapshots.
       const u = measurable ? Math.round(1000 * (centerX - anchor.box.left) / anchor.box.width) / 10 : null;
       const v = measurable ? Math.round(1000 * (centerY - anchor.box.top) / anchor.box.height) / 10 : null;
+      const kind = piece.classList.contains("fieldpartisan") ? "field" : "standing";
+      // BGA's road spot on the monastery-with-road tile can sit outside the schematic road.
+      const featureId = kind === "standing" && Number(namedTile) === id && (id === 66 || id === 67) && spot === "2"
+        ? "r0" : undefined;
       meeples.push({ id: piece.id || (id != null ? `tile-${id}` : `unknown-${meeples.length}`),
-        playerId: player?.id ?? null, x, y, u, v,
-        kind: piece.classList.contains("fieldpartisan") ? "field" : "standing" });
+        playerId: player?.id ?? null, x, y, u, v, kind, featureId });
     }
     return meeples;
   }
@@ -395,7 +426,8 @@ const readBgaSnapshot = (() => {
       revision++;
     }
     if (message.type === "read-carcassonne-table") {
-      reply({ ...snapshot, readerId, revision });
+      const diagnostics = message.includeDiagnostics ? readBgaDiagnostics() : undefined;
+      reply({ ...snapshot, readerId, revision, diagnostics });
     } else if (snapshot?.state === "ready" && message.revision === revision) {
       const game = bgaGameDocument(document);
       const grid = readBgaGrid(game, snapshot.board.placed);

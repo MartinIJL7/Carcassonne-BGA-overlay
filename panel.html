@@ -13,7 +13,8 @@
     <header>
       <h1>Tile Counter <small id="extension-version"></small></h1>
       <p>Carcassonne</p>
-      <button id="open-fields" class="panel-button" type="button" aria-controls="fields-page">Fields</button>
+      <button id="download-snapshot" class="panel-button" type="button">Download snapshot for debugging</button>
+      <p id="snapshot-status" class="feature-hint" role="status" hidden></p>
     </header>
     <div id="counter-page">
       <section class="summary" aria-label="Tile totals" hidden>
@@ -41,6 +42,7 @@
         <p id="preview-gap" role="status" hidden></p>
         <p id="score-status" class="feature-hint" role="status" hidden></p>
       </section>
+      <button id="open-fields" class="panel-button" type="button" aria-controls="fields-page">Fields</button>
       <p id="board-legend" hidden>
         Board badges show fitting copies and future draw odds. Shift-click a fit count to see the tiles.
         <span id="preview-legend" hidden>Placement preview</span>

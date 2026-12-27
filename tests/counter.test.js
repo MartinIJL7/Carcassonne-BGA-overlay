@@ -906,6 +906,45 @@ test("the BGA reader retains other meeples when one has an unknown color", () =>
   equal([field.controlKnown, field.controllers, city.controlKnown], [true, ["20"], false]);
 });
 
+test("the BGA monastery road spot scores when the meeple is outside the schematic road", () => {
+  for (const id of [66, 67]) {
+    renderScoringBoard();
+    fixture.querySelector("#map_container").innerHTML = `
+      <div class="bdtile" id="tile_${id}" style="position:absolute;left:0;top:50px;width:89px;height:89px">
+        <div class="tile_art second_edition" style="transform:rotate(270deg)"></div><div id="place_-1x0"></div>
+        <div id="part_${id}_2" class="partisan partisanboard partisan_ff0000"
+          style="position:absolute;left:66.2921%;top:10.1124%;width:30px;height:30px"></div>
+      </div>
+      <div class="bdtile" id="tile_36" style="position:absolute;left:89px;top:50px;width:89px;height:89px">
+        <div class="tile_art second_edition"></div><div id="place_0x0"></div>
+      </div>`;
+    const snapshot = readBgaSnapshot();
+    const [piece] = snapshot.board.featureState.meeples;
+    equal(featureAt(id, 3, piece.u, piece.v, piece.kind), null);
+    const { analysis, scores } = analyzeFeatureView(snapshot, placementState(snapshot, countTiles(snapshot)));
+    equal(analysis.bySegment.get(segmentKey(-1, 0, "r0")).controllers, ["10"]);
+    equal(analysis.bySegment.get(segmentKey(-1, 0, "m0")).controllers, []);
+    equal([...scores], [["10", 7], ["20", 7]]);
+  }
+});
+
+test("snapshot diagnostics include the native spot for a visible board meeple", () => {
+  renderScoringBoard();
+  const city = fixture.querySelector("#city-piece");
+  city.id = "part_36_2";
+  fixture.querySelector("#tile_36").insertAdjacentHTML("beforeend", `
+    <div id="partspot_36_2" class="partspot" style="display:none;left:40%;top:5%;width:18%;height:18%"></div>`);
+  fixture.insertAdjacentHTML("afterbegin", '<span id="move_nbr">Move #74</span>');
+  const diagnostics = readBgaDiagnostics();
+  equal(diagnostics.move, 74);
+  equal(diagnostics.meeples.map(piece => piece.id), ["part_36_2", "field-piece"]);
+  equal(diagnostics.meeples[0], {
+    id: "part_36_2", classes: ["partisan", "partisanboard", "partisan_ff0000"], tile: "tile_36",
+    edition: 1, left: "34px", top: "4px", spot: { left: "40%", top: "5%", width: "18%", height: "18%" }
+  });
+  equal(diagnostics.meeples[1].spot, null);
+});
+
 test("Shift-click distinguishes a road and a field while ordinary clicks still reach BGA", () => {
   renderScoringBoard();
   const snapshot = readBgaSnapshot();
